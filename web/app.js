@@ -28,6 +28,14 @@ function ago(iso) {
 }
 
 const STATE_LABEL = { open: "open", queued: "queued", sent: "sent", applied: "applied", changed: "changed since answered" };
+const STATE_BADGE = { open: "Needs answer", queued: "Queued", sent: "Sent", applied: "Applied", changed: "Answer again" };
+// Each colour means one state: amber needs you, blue is your pick, green is done.
+const STATE_TONE = { open: "warning", queued: "primary", sent: "neutral", applied: "success", changed: "warning" };
+
+// The user's call: evidence strength keeps its own colour scale, an exception to colour-means-state.
+const EVIDENCE_TONE = { measured: "success", cited: "primary", inferred: "warning", guess: "danger" };
+const badge = (tone, text) => `<span class="badge ${tone}"><span class="dot"></span>${esc(text)}</span>`;
+const recommended = '<span class="badge primary rec">Recommended</span>';
 const APPROVE = { yes: "Approve", no: "Reject", change: "Request changes" };
 
 function valueLabel(block, value) {
@@ -43,7 +51,7 @@ function valueLabel(block, value) {
 
 function evidenceChip(ev) {
   if (!ev) return "";
-  return `<span class="ev ev-${ev.kind}" title="${esc(ev.kind)}">${esc(ev.kind)}</span>${ev.source ? `<span class="ev-src">${esc(ev.source)}</span>` : ""}`;
+  return `<span class="badge ${EVIDENCE_TONE[ev.kind] ?? "neutral"} ev ev-${ev.kind}">${esc(ev.kind)}</span>${ev.source ? `<span class="ev-src">${esc(ev.source)}</span>` : ""}`;
 }
 
 function pointerView(key, block, pointer) {
@@ -92,9 +100,10 @@ function controls(key, seg, d) {
   if (b.type === "decision") {
     return `<div class="options">${b.options
       .map(
-        (o) => `<button class="opt ${qv === o.key ? "picked" : ""}" data-action="pick" data-key="${esc(key)}" data-value="${esc(o.key)}">
-          <span class="opt-label">${esc(o.label)}${o.recommended ? ' <span class="rec">recommended</span>' : ""}</span>
-          ${o.note ? `<span class="opt-note">${esc(o.note)}</span>` : ""}</button>`,
+        (o) => `<button class="opt ${qv === o.key ? "is-selected" : ""}" data-action="pick" data-key="${esc(key)}" data-value="${esc(o.key)}">
+          <span class="ctl radio"></span>
+          <span class="opt-text"><span class="opt-label">${esc(o.label)}${o.recommended ? recommended : ""}</span>
+          ${o.note ? `<span class="opt-note">${esc(o.note)}</span>` : ""}</span></button>`,
       )
       .join("")}</div>`;
   }
@@ -102,23 +111,24 @@ function controls(key, seg, d) {
     const checks = d.checks ?? new Set(qv ?? seg.answer?.value ?? b.items.filter((i) => i.recommended).map((i) => i.key));
     d.checks = checks;
     const dirty = !qv || qv.length !== checks.size || qv.some((k) => !checks.has(k));
-    return `<div class="items">${b.items
+    return `<div class="options">${b.items
       .map(
-        (o) => `<label class="item"><input type="checkbox" data-action="check" data-key="${esc(key)}" data-value="${esc(o.key)}" ${checks.has(o.key) ? "checked" : ""}>
-          <span><span class="opt-label">${esc(o.label)}${o.recommended ? ' <span class="rec">recommended</span>' : ""}</span>
+        (o) => `<label class="opt ${checks.has(o.key) ? "is-selected" : ""}"><input class="opt-input" type="checkbox" data-action="check" data-key="${esc(key)}" data-value="${esc(o.key)}" ${checks.has(o.key) ? "checked" : ""}>
+          <span class="ctl check"></span>
+          <span class="opt-text"><span class="opt-label">${esc(o.label)}${o.recommended ? recommended : ""}</span>
           ${o.note ? `<span class="opt-note">${esc(o.note)}</span>` : ""}</span></label>`,
       )
       .join("")}</div>
-      <button class="primary" data-action="queue-checks" data-key="${esc(key)}" ${dirty ? "" : "disabled"}>${qv ? "Update" : "Queue"} ${checks.size} selected</button>`;
+      <button class="btn primary" data-action="queue-checks" data-key="${esc(key)}" ${dirty ? "" : "disabled"}>${qv ? "Update" : "Queue"} ${checks.size} selected</button>`;
   }
   if (b.type === "question") {
     const text = d.text ?? qv ?? "";
     return `<textarea class="answer-text" rows="3" placeholder="${esc(b.placeholder ?? "Your answer")}" data-field="text" data-key="${esc(key)}" data-focus="${esc(key)}:text">${esc(text)}</textarea>
-      <button class="primary" data-action="queue-text" data-key="${esc(key)}" ${text.trim() && text !== qv ? "" : "disabled"}>${qv ? "Update answer" : "Queue answer"}</button>`;
+      <button class="btn primary" data-action="queue-text" data-key="${esc(key)}" ${text.trim() && text !== qv ? "" : "disabled"}>${qv ? "Update answer" : "Queue answer"}</button>`;
   }
   if (b.type === "approve") {
     return `<div class="approve">${Object.entries(APPROVE)
-      .map(([v, label]) => `<button class="opt ap-${v} ${qv === v ? "picked" : ""}" data-action="approve" data-key="${esc(key)}" data-value="${v}">${label}</button>`)
+      .map(([v, label]) => `<button class="btn secondary ap-${v} ${qv === v ? "is-selected" : ""}" data-action="approve" data-key="${esc(key)}" data-value="${v}">${label}</button>`)
       .join("")}</div><div class="hint" data-hint="${esc(key)}"></div>`;
   }
   return "";
@@ -135,14 +145,14 @@ function answerBlock(boardId, seg, ended) {
     status = `<div class="banner warn">The agent changed this after you answered <b>${esc(valueLabel(b, prev.value))}</b> ${ago(prev.sentAt)}. Answer again.</div>`;
   }
   const inner = collapsed
-    ? `<div class="answered"><span class="arrow">→</span> <b>${esc(valueLabel(b, prev.value))}</b>${prev.note ? ` <span class="muted">· ${esc(prev.note)}</span>` : ""}
+    ? `<div class="answered"><span class="done-mark ${seg.state}"></span> <b>${esc(valueLabel(b, prev.value))}</b>${prev.note ? ` <span class="muted">· ${esc(prev.note)}</span>` : ""}
         <span class="muted">· ${seg.state === "applied" ? "applied" : "sent"} ${ago(prev.sentAt)}</span>
-        <button class="link" data-action="edit" data-key="${esc(key)}">Change answer</button></div>`
+        <button class="btn ghost sm" data-action="edit" data-key="${esc(key)}">Change answer</button></div>`
     : `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
-       ${seg.state === "queued" ? `<button class="link" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : ""}
-       ${d.editing ? `<button class="link" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : ""}`;
+       ${seg.state === "queued" ? `<button class="btn ghost sm" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : ""}
+       ${d.editing ? `<button class="btn ghost sm" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : ""}`;
   return `<section class="block answer st-${seg.state} ${collapsed ? "collapsed" : ""}" id="b-${esc(key)}">
-    <div class="block-head"><span class="type">${esc(b.type)}</span><span class="badge st-${seg.state}">${STATE_LABEL[seg.state]}</span>
+    <div class="block-head"><span class="type">${esc(b.type)}</span>${badge(STATE_TONE[seg.state], STATE_BADGE[seg.state])}
       <span class="bid">${esc(b.id)}</span></div>
     <div class="question">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
     ${b.type === "approve" && !collapsed ? pointerView(key + ":ptr", b, seg.pointer) : ""}
@@ -163,7 +173,7 @@ function infoBlock(boardId, seg, i) {
 function boardView(s, bd) {
   const counts = Object.entries(bd.counts)
     .filter(([, n]) => n)
-    .map(([k, n]) => `<span class="badge st-${k}">${n} ${STATE_LABEL[k]}</span>`)
+    .map(([k, n]) => `<span class="count ${STATE_TONE[k]}"><span class="dot"></span>${n} ${STATE_LABEL[k]}</span>`)
     .join("");
   const issues = bd.issues.length
     ? `<div class="banner err">The board file has problems the agent must fix: <ul>${bd.issues.map((i) => `<li>line ${i.line}: ${esc(i.message)}</li>`).join("")}</ul></div>`
@@ -176,7 +186,7 @@ function boardView(s, bd) {
   return `<article class="board" id="board-${esc(bd.id)}">
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div>
-      <button class="link" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the inbox">Dismiss</button></header>
+      <button class="btn ghost sm" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the inbox">Dismiss</button></header>
     ${issues}${body}</article>`;
 }
 
@@ -198,7 +208,7 @@ function render() {
         .map(
           (s) => `<section class="session ${s.ended ? "ended" : ""}">
           <h2>${esc(s.label)} <code>${esc(s.session.slice(0, 8))}</code> <span class="path">${esc(s.cwd)}</span>
-            ${s.ended ? '<span class="badge ended">session ended: answers will not be delivered</span>' : ""}</h2>
+            ${s.ended ? badge("danger", "Session ended: answers will not be delivered") : ""}</h2>
           ${s.boards.map((bd) => boardView(s, bd)).join("")}</section>`,
         )
         .join("")
@@ -323,14 +333,37 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
 });
 
+const THEME_KEY = "inbox-theme";
+const themeBtn = document.getElementById("theme");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  themeBtn.textContent = t === "dark" ? "Light theme" : "Dark theme";
+}
+themeBtn.addEventListener("click", () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  // Choosing the system's own theme goes back to following the system.
+  if ((t === "dark") === systemDark.matches) localStorage.removeItem(THEME_KEY);
+  else localStorage.setItem(THEME_KEY, t);
+  setTheme(t);
+});
+systemDark.addEventListener("change", (e) => {
+  if (!localStorage.getItem(THEME_KEY)) setTheme(e.matches ? "dark" : "light");
+});
+setTheme(document.documentElement.dataset.theme);
+
 function connect() {
   const es = new EventSource("/api/events");
-  es.onopen = () => conn.classList.add("up");
+  const up = (on) => {
+    conn.classList.toggle("up", on);
+    conn.title = on ? "Live" : "Disconnected";
+  };
+  es.onopen = () => up(true);
   es.onmessage = (m) => {
     view = JSON.parse(m.data);
     render();
   };
-  es.onerror = () => conn.classList.remove("up");
+  es.onerror = () => up(false);
 }
 connect();
 setInterval(render, 60_000);

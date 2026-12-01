@@ -1,0 +1,66 @@
+/* Agent Board design tokens. Themes share every name; add a theme as another [data-theme] block. */
+:root {
+  --font-sans: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f0f1f3;
+  --border: #e3e4e8;
+  --border-strong: #8b8f9c;
+  --ink: #16171a;
+  --ink-muted: #5d6170;
+  --primary: #2563eb;
+  --primary-hover: #1d4fd0;
+  --primary-soft: #e8efff;
+  --on-primary: #ffffff;
+  --success: #15803d;
+  --success-soft: #e7f6ec;
+  --warning: #b45309;
+  --warning-soft: #fdf3e2;
+  --danger: #dc2626;
+  --danger-soft: #fdecec;
+  --focus: #2563eb;
+  --shadow-sm: 0 1px 2px rgba(16, 17, 20, 0.06);
+  --shadow-md: 0 4px 16px rgba(16, 17, 20, 0.08);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111214;
+  --surface: #1a1b1e;
+  --surface-2: #232428;
+  --border: #2e3035;
+  --border-strong: #6b6f7a;
+  --ink: #ececee;
+  --ink-muted: #a0a3ad;
+  --primary: #5b8def;
+  --primary-hover: #7aa3f3;
+  --primary-soft: #1c2740;
+  --on-primary: #0b1020;
+  --success: #4ade80;
+  --success-soft: #13261b;
+  --warning: #fbbf24;
+  --warning-soft: #2b2210;
+  --danger: #f87171;
+  --danger-soft: #2e1717;
+  --focus: #7aa3f3;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
