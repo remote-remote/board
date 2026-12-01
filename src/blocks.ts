@@ -1,0 +1,366 @@
+import { createHash } from "node:crypto";
+import { parse as parseYaml, YAMLParseError } from "yaml";
+
+export const ANSWER_TYPES = ["decision", "checklist", "question", "approve"] as const;
+export const POINTER_TYPES = ["diff", "file", "log"] as const;
+export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as const;
+
+export type AnswerType = (typeof ANSWER_TYPES)[number];
+export type PointerType = (typeof POINTER_TYPES)[number];
+export type BlockType = AnswerType | PointerType | "evidence";
+export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
+
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence"]);
+
+export function isAnswerType(type: string): type is AnswerType {
+  return (ANSWER_TYPES as readonly string[]).includes(type);
+}
+
+export interface Issue {
+  line: number;
+  block?: string;
+  message: string;
+}
+
+export interface RawBlock {
+  type: BlockType;
+  attrs: Record<string, string>;
+  stray: string[];
+  body: string;
+  /** 1-based line of the opening fence. */
+  line: number;
+  closed: boolean;
+}
+
+export type Segment = { kind: "prose"; text: string; line: number } | { kind: "block"; raw: RawBlock };
+
+export interface Option {
+  key: string;
+  label: string;
+  recommended: boolean;
+  note?: string;
+}
+
+export interface Evidence {
+  kind: EvidenceKind;
+  source?: string;
+}
+
+export interface PointerSpec {
+  kind: PointerType;
+  path?: string;
+  lines?: [number, number];
+  range?: string;
+  paths?: string[];
+  repo?: string;
+  tail?: number;
+}
+
+interface Base {
+  id?: string;
+  line: number;
+  /** Hash of everything the user sees except replies, so a reply does not reopen an answer. */
+  hash: string;
+  replies: string[];
+}
+
+export type Block = Base &
+  (
+    | { type: "decision"; question: string; options: Option[]; evidence?: Evidence }
+    | { type: "checklist"; question: string; items: Option[]; evidence?: Evidence }
+    | { type: "question"; question: string; placeholder?: string; evidence?: Evidence }
+    | { type: "approve"; question: string; pointer: PointerSpec; evidence?: Evidence }
+    | { type: "diff" | "file" | "log"; title?: string; pointer: PointerSpec }
+    | { type: "evidence"; claim: string; evidence: Evidence }
+  );
+
+export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
+
+export interface ParsedBoard {
+  title?: string;
+  segments: ParsedSegment[];
+  issues: Issue[];
+}
+
+const OPEN_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const CLOSE_FENCE = /^ {0,3}(`{3,}|~{3,})\s*$/;
+
+/** Splits markdown into prose and known fenced blocks. Unknown fences stay in the prose. */
+export function scan(src: string): Segment[] {
+  const lines = src.split(/\r?\n/);
+  const out: Segment[] = [];
+  let prose: string[] = [];
+  let proseStart = 1;
+  const flush = (next: number) => {
+    if (prose.some((l) => l.trim() !== "")) out.push({ kind: "prose", text: prose.join("\n"), line: proseStart });
+    prose = [];
+    proseStart = next;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const m = OPEN_FENCE.exec(lines[i]);
+    if (!m || (m[1][0] === "`" && m[2].includes("`"))) {
+      prose.push(lines[i]);
+      continue;
+    }
+    const fence = m[1];
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      const c = CLOSE_FENCE.exec(lines[j]);
+      if (c && c[1][0] === fence[0] && c[1].length >= fence.length) break;
+    }
+    const [type = "", ...rest] = m[2].trim().split(/\s+/);
+    if (BLOCK_TYPES.has(type)) {
+      flush(j + 2);
+      const { attrs, stray } = parseAttrs(rest.join(" "));
+      out.push({
+        kind: "block",
+        raw: {
+          type: type as BlockType,
+          attrs,
+          stray,
+          body: lines.slice(i + 1, j).join("\n"),
+          line: i + 1,
+          closed: j < lines.length,
+        },
+      });
+    } else {
+      prose.push(...lines.slice(i, j + 1));
+    }
+    i = j;
+  }
+  flush(lines.length + 1);
+  return out;
+}
+
+export function parseAttrs(info: string): { attrs: Record<string, string>; stray: string[] } {
+  const attrs: Record<string, string> = {};
+  const stray: string[] = [];
+  const re = /([A-Za-z][\w-]*)=("([^"]*)"|\S+)|(\S+)/g;
+  for (const m of info.matchAll(re)) {
+    if (m[4] !== undefined) stray.push(m[4]);
+    else attrs[m[1]] = m[3] ?? m[2];
+  }
+  return { attrs, stray };
+}
+
+const ID_RE = /^[A-Za-z0-9][\w.-]*$/;
+
+const FIELDS: Record<BlockType, { required: string[]; optional: string[] }> = {
+  decision: { required: ["question", "options"], optional: ["evidence"] },
+  checklist: { required: ["question", "items"], optional: ["evidence"] },
+  question: { required: ["question"], optional: ["placeholder", "evidence"] },
+  approve: { required: ["question"], optional: ["file", "diff", "log", "repo", "evidence"] },
+  diff: { required: [], optional: ["range", "paths", "repo", "title"] },
+  file: { required: ["path"], optional: ["lines", "title"] },
+  log: { required: ["path"], optional: ["tail", "title"] },
+  evidence: { required: ["claim", "kind"], optional: ["source"] },
+};
+
+export function parseBoard(src: string): ParsedBoard {
+  const issues: Issue[] = [];
+  const segments: ParsedSegment[] = [];
+  const seen = new Map<string, number>();
+  let title: string | undefined;
+
+  for (const seg of scan(src)) {
+    if (seg.kind === "prose") {
+      title ??= /^#\s+(.+)$/m.exec(seg.text)?.[1].trim();
+      segments.push(seg);
+      continue;
+    }
+    const { block, issues: blockIssues } = parseBlock(seg.raw);
+    issues.push(...blockIssues);
+    if (!block) continue;
+    if (block.id) {
+      const prev = seen.get(block.id);
+      if (prev !== undefined) {
+        issues.push({ line: block.line, block: block.id, message: `duplicate id \`${block.id}\`, first used on line ${prev}` });
+        continue;
+      }
+      seen.set(block.id, block.line);
+    }
+    segments.push({ kind: "block", block });
+  }
+  return { title, segments, issues };
+}
+
+export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
+  const issues: Issue[] = [];
+  const id = raw.attrs.id;
+  const at = (message: string, line = raw.line) => issues.push({ line, block: id, message });
+
+  if (!raw.closed) at(`\`${raw.type}\` block is never closed`);
+  for (const s of raw.stray) at(`unexpected \`${s}\` in the fence line; write key=value`);
+  if (isAnswerType(raw.type) && !id) at(`\`${raw.type}\` block needs an id: \`\`\`${raw.type} id=some-id`);
+  if (id !== undefined && !ID_RE.test(id)) at(`id \`${id}\` may use only letters, digits, ".", "_" and "-"`);
+
+  let body: unknown = null;
+  try {
+    body = raw.body.trim() === "" ? null : parseYaml(raw.body);
+  } catch (e) {
+    const line = e instanceof YAMLParseError && e.linePos ? raw.line + e.linePos[0].line : raw.line;
+    at(`YAML: ${(e as Error).message.split("\n")[0]}`, line);
+    return { issues };
+  }
+  if (body !== null && (typeof body !== "object" || Array.isArray(body))) {
+    at("block body must be `key: value` lines");
+    return { issues };
+  }
+  const { id: _id, ...attrFields } = raw.attrs;
+  const fields: Record<string, unknown> = { ...attrFields, ...(body as Record<string, unknown> | null) };
+  const replies = fields.replies === undefined ? [] : toStringList(fields.replies, "replies", at);
+  delete fields.replies;
+
+  const spec = FIELDS[raw.type];
+  const allowed = new Set([...spec.required, ...spec.optional]);
+  for (const k of Object.keys(fields)) {
+    if (!allowed.has(k)) at(`unknown field \`${k}\` in \`${raw.type}\`; allowed: ${[...allowed, "replies"].join(", ")}`);
+  }
+  for (const k of spec.required) {
+    if (fields[k] === undefined || fields[k] === null || fields[k] === "") at(`\`${raw.type}\` needs \`${k}\``);
+  }
+  if (issues.length) return { issues };
+
+  const str = (k: string) => (fields[k] === undefined ? undefined : String(fields[k]));
+  const evidence = () => (fields.evidence === undefined ? undefined : parseEvidence(fields.evidence, at));
+  const hash = createHash("sha256").update(JSON.stringify([raw.type, fields])).digest("hex").slice(0, 12);
+  const base = { id, line: raw.line, hash, replies };
+
+  let block: Block | undefined;
+  switch (raw.type) {
+    case "decision": {
+      const options = parseOptions(fields.options, "options", at);
+      if (options && options.length < 2) at("a decision needs at least two options");
+      block = { ...base, type: "decision", question: str("question")!, options: options ?? [], evidence: evidence() };
+      break;
+    }
+    case "checklist": {
+      const items = parseOptions(fields.items, "items", at);
+      if (items && items.length < 1) at("a checklist needs at least one item");
+      block = { ...base, type: "checklist", question: str("question")!, items: items ?? [], evidence: evidence() };
+      break;
+    }
+    case "question":
+      block = { ...base, type: "question", question: str("question")!, placeholder: str("placeholder"), evidence: evidence() };
+      break;
+    case "approve": {
+      const kinds = POINTER_TYPES.filter((k) => fields[k] !== undefined);
+      if (kinds.length !== 1) {
+        at("`approve` needs exactly one pointer: `file: path[:10-40]`, `diff: <range>`, or `log: path`");
+        break;
+      }
+      const pointer = approvePointer(kinds[0], String(fields[kinds[0]]), str("repo"), at);
+      if (pointer) block = { ...base, type: "approve", question: str("question")!, pointer, evidence: evidence() };
+      break;
+    }
+    case "diff":
+      block = {
+        ...base,
+        type: "diff",
+        title: str("title"),
+        pointer: {
+          kind: "diff",
+          range: str("range"),
+          paths: fields.paths === undefined ? undefined : toStringList(fields.paths, "paths", at, true),
+          repo: str("repo"),
+        },
+      };
+      break;
+    case "file": {
+      const lines = fields.lines === undefined ? undefined : parseRange(String(fields.lines), at);
+      block = { ...base, type: "file", title: str("title"), pointer: { kind: "file", path: str("path"), lines } };
+      break;
+    }
+    case "log": {
+      const tail = fields.tail === undefined ? 40 : Number(fields.tail);
+      if (!Number.isInteger(tail) || tail < 1) at("`tail` must be a positive whole number");
+      block = { ...base, type: "log", title: str("title"), pointer: { kind: "log", path: str("path"), tail } };
+      break;
+    }
+    case "evidence": {
+      const ev = parseEvidence({ kind: fields.kind, source: fields.source }, at);
+      if (ev) block = { ...base, type: "evidence", claim: str("claim")!, evidence: ev };
+      break;
+    }
+  }
+  return issues.length ? { issues } : { block, issues };
+}
+
+type At = (message: string, line?: number) => void;
+
+function toStringList(v: unknown, name: string, at: At, splitSpaces = false): string[] {
+  if (typeof v === "string") return splitSpaces ? v.split(/\s+/).filter(Boolean) : [v];
+  if (Array.isArray(v) && v.every((x) => typeof x === "string" || typeof x === "number")) return v.map(String);
+  at(`\`${name}\` must be a string or a list of strings`);
+  return [];
+}
+
+/**
+ * An option is `- key: Label | recommended | note`. Only " | " with spaces splits,
+ * so "a|b" stays in the label.
+ */
+export function parseOptions(v: unknown, name: string, at: At): Option[] | undefined {
+  if (!Array.isArray(v)) {
+    at(`\`${name}\` must be a list of \`- key: Label\` lines`);
+    return undefined;
+  }
+  const out: Option[] = [];
+  const keys = new Set<string>();
+  for (const item of v) {
+    if (!item || typeof item !== "object" || Array.isArray(item) || Object.keys(item).length !== 1) {
+      at(`each of \`${name}\` must be \`- key: Label | recommended | note\`, got ${JSON.stringify(item)}`);
+      continue;
+    }
+    const [key, value] = Object.entries(item)[0];
+    if (!ID_RE.test(key)) at(`option key \`${key}\` may use only letters, digits, ".", "_" and "-"`);
+    if (keys.has(key)) at(`duplicate option key \`${key}\``);
+    keys.add(key);
+    const parts = value === null ? [key] : String(value).split(" | ").map((p) => p.trim());
+    const label = parts.shift() || key;
+    let recommended = false;
+    const rest: string[] = [];
+    for (const p of parts) {
+      if (p === "recommended") recommended = true;
+      else if (p) rest.push(p);
+    }
+    out.push({ key, label, recommended, note: rest.length ? rest.join(" | ") : undefined });
+  }
+  return out;
+}
+
+/** Accepts `kind, source` as one string, or `{ kind, source }`. */
+export function parseEvidence(v: unknown, at: At): Evidence | undefined {
+  let kind: unknown;
+  let source: unknown;
+  if (typeof v === "string") {
+    const i = v.indexOf(",");
+    kind = (i < 0 ? v : v.slice(0, i)).trim();
+    source = i < 0 ? undefined : v.slice(i + 1).trim();
+  } else if (v && typeof v === "object") {
+    ({ kind, source } = v as Record<string, unknown>);
+  }
+  if (!(EVIDENCE_KINDS as readonly unknown[]).includes(kind)) {
+    at(`evidence kind must be one of ${EVIDENCE_KINDS.join(", ")}, got \`${String(kind)}\``);
+    return undefined;
+  }
+  return { kind: kind as EvidenceKind, source: source === undefined || source === "" ? undefined : String(source) };
+}
+
+function parseRange(s: string, at: At): [number, number] | undefined {
+  const m = /^(\d+)(?:-(\d+))?$/.exec(s.trim());
+  if (!m || Number(m[1]) < 1 || (m[2] !== undefined && Number(m[2]) < Number(m[1]))) {
+    at(`line range must look like 10-40, got \`${s}\``);
+    return undefined;
+  }
+  return [Number(m[1]), Number(m[2] ?? m[1])];
+}
+
+function approvePointer(kind: PointerType, value: string, repo: string | undefined, at: At): PointerSpec | undefined {
+  if (kind === "diff") return { kind, range: value, repo };
+  if (kind === "log") return { kind, path: value, tail: 40 };
+  const m = /^(.*?):(\d+(?:-\d+)?)$/.exec(value);
+  if (!m) return { kind, path: value };
+  const lines = parseRange(m[2], at);
+  return lines ? { kind, path: m[1], lines } : undefined;
+}

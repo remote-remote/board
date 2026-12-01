@@ -1,0 +1,203 @@
+import { spawn } from "node:child_process";
+import { openSync } from "node:fs";
+import { basename, join, relative } from "node:path";
+import { parseArgs } from "node:util";
+import { checkFile, formatIssues } from "./check.ts";
+import { buildBoard, buildView } from "./model.ts";
+import { serve } from "./server.ts";
+import {
+  ack,
+  boardId,
+  endSession,
+  home,
+  listBoards,
+  port,
+  readAcks,
+  readAnswers,
+  readCursor,
+  readQueue,
+  registerBoard,
+  removeBoard,
+  sessionFrom,
+  writeCursor,
+  type Answer,
+} from "./store.ts";
+
+const HELP = `inbox: a decision inbox for agent sessions
+
+  inbox ask <file.md> [--open]   check a board and post it to the inbox
+  inbox check <file.md>          check a board without posting it
+  inbox wait [--timeout 30m]     block until new answers arrive, print them, exit
+  inbox ack <id>... | --all      mark answers applied
+  inbox status [--all]           list this session's boards and block states
+  inbox end                      mark this session ended
+  inbox dismiss <file.md>        remove a board from the inbox
+  inbox serve                    run the server (ask starts it when needed)
+
+Session: --session <id>, INBOX_SESSION, or CLAUDE_CODE_SESSION_ID.
+State: INBOX_HOME, default \${XDG_STATE_HOME:-~/.local/state}/inbox. Port: INBOX_PORT, default 4477.`;
+
+const url = (board?: string) => `http://127.0.0.1:${port()}/${board ? `#board-${board}` : ""}`;
+
+async function main(argv: string[]) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      session: { type: "string" },
+      open: { type: "boolean" },
+      all: { type: "boolean" },
+      timeout: { type: "string" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  const [cmd, ...args] = positionals;
+
+  switch (cmd) {
+    case "check":
+    case "ask": {
+      if (args.length !== 1) return fail(`usage: inbox ${cmd} <file.md>`);
+      const file = args[0];
+      const board = checkFile(file);
+      if (board.issues.length) {
+        console.error(formatIssues(file, board.issues));
+        return fail(`${board.issues.length} problem(s); fix them and run inbox ${cmd} again`);
+      }
+      const blocks = board.segments.filter((s) => s.kind === "block").length;
+      if (cmd === "check") return console.log(`ok: ${blocks} block(s)`);
+      const session = sessionFrom(values.session);
+      const pid = process.env.CLAUDE_PID ? Number(process.env.CLAUDE_PID) : undefined;
+      const entry = registerBoard(file, session, process.cwd(), pid);
+      await ensureServer();
+      console.log(`posted ${basename(file)} (${blocks} blocks) at ${url(entry.id)}`);
+      console.log("Edit the file to update the board. Run `inbox wait` as a background command to hear answers.");
+      if (values.open) spawn("open", [url(entry.id)], { stdio: "ignore", detached: true }).unref();
+      return;
+    }
+    case "wait": {
+      const session = sessionFrom(values.session);
+      const deadline = values.timeout ? Date.now() + duration(values.timeout) : Infinity;
+      for (;;) {
+        const answers = readAnswers(session);
+        const cursor = readCursor(session);
+        if (answers.length > cursor) {
+          printAnswers(answers.slice(cursor));
+          writeCursor(session, answers.length);
+          return;
+        }
+        if (Date.now() > deadline) {
+          console.log("no new answers");
+          process.exitCode = 2;
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+    case "ack": {
+      const session = sessionFrom(values.session);
+      const answers = readAnswers(session);
+      const ids = values.all ? answers.slice(0, readCursor(session)).map((a) => a.id) : args;
+      if (!ids.length) return fail("usage: inbox ack <id>... | --all");
+      const known = new Set(answers.map((a) => a.id));
+      const unknown = ids.filter((id) => !known.has(id));
+      if (unknown.length) return fail(`not answers for this session: ${unknown.join(", ")}`);
+      const acked = readAcks();
+      ack(ids.filter((id) => !acked.has(id)));
+      return console.log(`acked ${ids.length}`);
+    }
+    case "status": {
+      const session = values.all ? undefined : sessionFrom(values.session);
+      for (const s of buildView().sessions) {
+        if (session && s.session !== session) continue;
+        console.log(`session ${s.session.slice(0, 8)} ${s.cwd}${s.ended ? " (ended)" : ""}`);
+        for (const b of s.boards) {
+          const c = Object.entries(b.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
+          console.log(`  ${b.title} (${relative(process.cwd(), b.file) || b.file})${b.missing ? " MISSING" : ""}: ${c.join(", ") || "no answer blocks"}`);
+          for (const seg of b.segments) {
+            if (seg.kind === "block" && seg.state) console.log(`    ${seg.block.id}: ${seg.state}`);
+          }
+          for (const i of b.issues) console.log(`    ! line ${i.line}: ${i.message}`);
+        }
+      }
+      return;
+    }
+    case "end":
+      endSession(sessionFrom(values.session));
+      return console.log("session marked ended");
+    case "dismiss":
+      if (args.length !== 1) return fail("usage: inbox dismiss <file.md>");
+      return console.log(removeBoard(boardId(args[0])) ? "dismissed" : "not in the inbox");
+    case "serve":
+      serve(port());
+      return;
+    default:
+      console.log(HELP);
+      if (cmd && !values.help) process.exitCode = 1;
+  }
+}
+
+function printAnswers(answers: Answer[]) {
+  const queue = readQueue();
+  const boards = new Map(listBoards().map((b) => [b.id, b]));
+  const acks = readAcks();
+  for (const a of answers) {
+    const entry = boards.get(a.board);
+    let stale = "";
+    let label = (k: string) => k;
+    if (entry) {
+      const seg = buildBoard(entry, queue, [], acks).segments.find((s) => s.kind === "block" && s.block.id === a.block);
+      if (!seg || seg.kind !== "block") stale = " [block no longer on the board]";
+      else {
+        if (seg.block.hash !== a.hash) stale = " [block changed after this answer]";
+        const b = seg.block;
+        const opts = b.type === "decision" ? b.options : b.type === "checklist" ? b.items : [];
+        label = (k) => {
+          const o = opts.find((x) => x.key === k);
+          return o ? `${k} (${o.label})` : k;
+        };
+      }
+    }
+    const value = Array.isArray(a.value) ? `[${a.value.map(label).join(", ")}]` : label(a.value);
+    console.log(`${a.id} ${basename(a.file)}#${a.block} ${a.type}: ${value}${a.note ? ` (note: ${a.note})` : ""}${stale}`);
+  }
+  console.log(`Apply them, then: inbox ack ${answers.map((a) => a.id).join(" ")}`);
+}
+
+async function ping(): Promise<boolean> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port()}/api/ping`, { signal: AbortSignal.timeout(500) });
+    return ((await r.json()) as { inbox?: boolean }).inbox === true;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureServer() {
+  if (await ping()) return;
+  const log = openSync(join(home(), "server.log"), "a");
+  spawn(process.execPath, ["--no-warnings", join(import.meta.dirname, "cli.ts"), "serve"], {
+    detached: true,
+    stdio: ["ignore", log, log],
+  }).unref();
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (await ping()) return;
+  }
+  throw new Error(`server did not start; see ${join(home(), "server.log")}`);
+}
+
+function duration(s: string): number {
+  const m = /^(\d+)(s|m|h)?$/.exec(s);
+  if (!m) throw new Error(`bad duration ${s}; use 90s, 30m, or 4h`);
+  return Number(m[1]) * { s: 1e3, m: 6e4, h: 3.6e6 }[(m[2] ?? "s") as "s" | "m" | "h"];
+}
+
+function fail(msg: string) {
+  console.error(msg);
+  process.exitCode = 1;
+}
+
+main(process.argv.slice(2)).catch((e) => {
+  console.error((e as Error).message);
+  process.exit(1);
+});

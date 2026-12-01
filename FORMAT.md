@@ -1,0 +1,57 @@
+# Posting decisions to the inbox
+
+Write a markdown file, then run `inbox ask <file>`. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML. `inbox ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
+
+Then run `inbox wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `inbox ack <id>...`. Run `inbox wait` again while blocks stay open.
+
+To update the board, edit the file. The page updates live. If you change a block the user already answered, it reopens for them. To reply to an answer, add `replies:` to the block, which does not reopen it.
+
+## Answer blocks
+
+Each needs `id=`, unique in the file. Each also takes an optional `evidence:` and the user may attach a note.
+
+````
+```decision id=slot-rem-255
+question: Where does REM-255 go?
+evidence: inferred, from the REM-255 task log
+options:
+  - next-up: Next up | recommended | Grows with every missed schedule
+  - backlog: Backlog
+  - drop: Drop
+```
+````
+
+An option is `- key: Label | recommended | note`. Only ` | ` with spaces splits.
+
+- `checklist`: `question:` and `items:`, written like options. The user sends the set of keys they checked. Items marked `recommended` start checked.
+- `question`: `question:`, optional `placeholder:`. The user sends free text.
+- `approve`: `question:` and one pointer: `file: path:10-40`, `diff: main...HEAD`, or `log: path`. The user sends `yes`, `no`, or `change` with a note.
+
+## Pointer blocks
+
+The renderer reads the content, so write one line. Paths resolve from the board file's directory. Fields can go on the fence line.
+
+````
+```diff range=main...HEAD paths=src/
+```
+```file path=src/server.ts lines=40-80
+```
+```log path=../state/logs/run.md tail=30
+```
+````
+
+`diff` without `range` shows the working tree. Add `repo=<path>` when the board is outside the repository. Each takes an optional `title:`.
+
+## Evidence
+
+````
+```evidence kind=measured source="pnpm test, 2026-11-30"
+claim: All 16 tests pass.
+```
+````
+
+`kind` is one of `measured`, `cited`, `inferred`, or `guess`. On an answer block, write it inline as `evidence: <kind>, <source>`.
+
+## Other commands
+
+`inbox status` lists your boards and each block's state: open, queued, sent, applied, or changed. `inbox end` greys out your boards when you finish.

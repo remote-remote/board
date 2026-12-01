@@ -1,0 +1,336 @@
+// The fixed renderer. Agents never write any of this; they write markdown blocks.
+const root = document.getElementById("root");
+const sendBtn = document.getElementById("send");
+const conn = document.getElementById("conn");
+const summary = document.getElementById("summary");
+
+let view = null;
+let scrolled = false;
+/** Per-block drafts the user has not queued yet, keyed board/block. */
+const drafts = new Map();
+const openDetails = new Set();
+const closedDetails = new Set();
+
+const draft = (key) => {
+  if (!drafts.has(key)) drafts.set(key, { note: undefined, text: undefined, checks: undefined, editing: false });
+  return drafts.get(key);
+};
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+function ago(iso) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+const STATE_LABEL = { open: "open", queued: "queued", sent: "sent", applied: "applied", changed: "changed since answered" };
+const APPROVE = { yes: "Approve", no: "Reject", change: "Request changes" };
+
+function valueLabel(block, value) {
+  if (value == null) return "";
+  if (block.type === "decision") return block.options.find((o) => o.key === value)?.label ?? value;
+  if (block.type === "checklist") {
+    const labels = value.map((k) => block.items.find((o) => o.key === k)?.label ?? k);
+    return labels.length ? labels.join(", ") : "none selected";
+  }
+  if (block.type === "approve") return APPROVE[value] ?? value;
+  return value;
+}
+
+function evidenceChip(ev) {
+  if (!ev) return "";
+  return `<span class="ev ev-${ev.kind}" title="${esc(ev.kind)}">${esc(ev.kind)}</span>${ev.source ? `<span class="ev-src">${esc(ev.source)}</span>` : ""}`;
+}
+
+function pointerView(key, block, pointer) {
+  if (!pointer) return "";
+  if (!pointer.ok) return `<div class="ptr-err">Cannot show ${esc(block.pointer.kind)}: ${esc(pointer.error)}</div>`;
+  const lines = pointer.text === "" ? [] : pointer.text.split("\n");
+  const isDiff = block.pointer.kind === "diff";
+  const body = lines.length
+    ? lines
+        .map((l, i) => {
+          const cls = isDiff
+            ? l.startsWith("+++") || l.startsWith("---") || l.startsWith("diff ") || l.startsWith("index ")
+              ? "meta"
+              : l.startsWith("@@")
+                ? "hunk"
+                : l[0] === "+"
+                  ? "add"
+                  : l[0] === "-"
+                    ? "del"
+                    : ""
+            : "";
+          const n = isDiff ? "" : `<span class="ln">${pointer.firstLine + i}</span>`;
+          return `<span class="row ${cls}">${n}${esc(l) || " "}</span>`;
+        })
+        .join("")
+    : `<span class="row muted">${isDiff ? "(no changes)" : "(empty)"}</span>`;
+  const open = openDetails.has(key) || (!closedDetails.has(key) && lines.length <= 60);
+  return `<details class="ptr" data-details="${esc(key)}" ${open ? "open" : ""}>
+    <summary><span class="ptr-kind">${esc(block.pointer.kind)}</span> ${esc(block.title ?? pointer.title)} <span class="muted">${lines.length} lines${pointer.truncated ? ", truncated" : ""}</span></summary>
+    <pre>${body}</pre></details>`;
+}
+
+function replies(block) {
+  if (!block.replies.length) return "";
+  return `<div class="replies">${block.replies.map((r) => `<div class="reply"><span class="who">agent</span> ${esc(r)}</div>`).join("")}</div>`;
+}
+
+function noteBox(key, d, seg) {
+  const value = d.note ?? seg.queued?.note ?? "";
+  return `<textarea class="note" rows="1" placeholder="Note (optional)" data-field="note" data-key="${esc(key)}" data-focus="${esc(key)}:note">${esc(value)}</textarea>`;
+}
+
+function controls(key, seg, d) {
+  const b = seg.block;
+  const qv = seg.queued?.value;
+  if (b.type === "decision") {
+    return `<div class="options">${b.options
+      .map(
+        (o) => `<button class="opt ${qv === o.key ? "picked" : ""}" data-action="pick" data-key="${esc(key)}" data-value="${esc(o.key)}">
+          <span class="opt-label">${esc(o.label)}${o.recommended ? ' <span class="rec">recommended</span>' : ""}</span>
+          ${o.note ? `<span class="opt-note">${esc(o.note)}</span>` : ""}</button>`,
+      )
+      .join("")}</div>`;
+  }
+  if (b.type === "checklist") {
+    const checks = d.checks ?? new Set(qv ?? seg.answer?.value ?? b.items.filter((i) => i.recommended).map((i) => i.key));
+    d.checks = checks;
+    const dirty = !qv || qv.length !== checks.size || qv.some((k) => !checks.has(k));
+    return `<div class="items">${b.items
+      .map(
+        (o) => `<label class="item"><input type="checkbox" data-action="check" data-key="${esc(key)}" data-value="${esc(o.key)}" ${checks.has(o.key) ? "checked" : ""}>
+          <span><span class="opt-label">${esc(o.label)}${o.recommended ? ' <span class="rec">recommended</span>' : ""}</span>
+          ${o.note ? `<span class="opt-note">${esc(o.note)}</span>` : ""}</span></label>`,
+      )
+      .join("")}</div>
+      <button class="primary" data-action="queue-checks" data-key="${esc(key)}" ${dirty ? "" : "disabled"}>${qv ? "Update" : "Queue"} ${checks.size} selected</button>`;
+  }
+  if (b.type === "question") {
+    const text = d.text ?? qv ?? "";
+    return `<textarea class="answer-text" rows="3" placeholder="${esc(b.placeholder ?? "Your answer")}" data-field="text" data-key="${esc(key)}" data-focus="${esc(key)}:text">${esc(text)}</textarea>
+      <button class="primary" data-action="queue-text" data-key="${esc(key)}" ${text.trim() && text !== qv ? "" : "disabled"}>${qv ? "Update answer" : "Queue answer"}</button>`;
+  }
+  if (b.type === "approve") {
+    return `<div class="approve">${Object.entries(APPROVE)
+      .map(([v, label]) => `<button class="opt ap-${v} ${qv === v ? "picked" : ""}" data-action="approve" data-key="${esc(key)}" data-value="${v}">${label}</button>`)
+      .join("")}</div><div class="hint" data-hint="${esc(key)}"></div>`;
+  }
+  return "";
+}
+
+function answerBlock(boardId, seg, ended) {
+  const b = seg.block;
+  const key = `${boardId}/${b.id}`;
+  const d = draft(key);
+  const collapsed = (seg.state === "sent" || seg.state === "applied") && !d.editing;
+  const prev = seg.answer;
+  let status = "";
+  if (seg.state === "changed" && prev) {
+    status = `<div class="banner warn">The agent changed this after you answered <b>${esc(valueLabel(b, prev.value))}</b> ${ago(prev.sentAt)}. Answer again.</div>`;
+  }
+  const inner = collapsed
+    ? `<div class="answered"><span class="arrow">→</span> <b>${esc(valueLabel(b, prev.value))}</b>${prev.note ? ` <span class="muted">· ${esc(prev.note)}</span>` : ""}
+        <span class="muted">· ${seg.state === "applied" ? "applied" : "sent"} ${ago(prev.sentAt)}</span>
+        <button class="link" data-action="edit" data-key="${esc(key)}">Change answer</button></div>`
+    : `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
+       ${seg.state === "queued" ? `<button class="link" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : ""}
+       ${d.editing ? `<button class="link" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : ""}`;
+  return `<section class="block answer st-${seg.state} ${collapsed ? "collapsed" : ""}" id="b-${esc(key)}">
+    <div class="block-head"><span class="type">${esc(b.type)}</span><span class="badge st-${seg.state}">${STATE_LABEL[seg.state]}</span>
+      <span class="bid">${esc(b.id)}</span></div>
+    <div class="question">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
+    ${b.type === "approve" && !collapsed ? pointerView(key + ":ptr", b, seg.pointer) : ""}
+    <fieldset ${ended ? "disabled" : ""}>${inner}</fieldset>
+    ${replies(b)}
+  </section>`;
+}
+
+function infoBlock(boardId, seg, i) {
+  const b = seg.block;
+  const key = `${boardId}/${b.id ?? "#" + i}`;
+  if (b.type === "evidence") {
+    return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
+  }
+  return `<div class="block pointer">${pointerView(key, b, seg.pointer)}${replies(b)}</div>`;
+}
+
+function boardView(s, bd) {
+  const counts = Object.entries(bd.counts)
+    .filter(([, n]) => n)
+    .map(([k, n]) => `<span class="badge st-${k}">${n} ${STATE_LABEL[k]}</span>`)
+    .join("");
+  const issues = bd.issues.length
+    ? `<div class="banner err">The board file has problems the agent must fix: <ul>${bd.issues.map((i) => `<li>line ${i.line}: ${esc(i.message)}</li>`).join("")}</ul></div>`
+    : "";
+  const body = bd.missing
+    ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>`
+    : bd.segments
+        .map((seg, i) => (seg.kind === "prose" ? `<div class="prose">${seg.html}</div>` : seg.state ? answerBlock(bd.id, seg, s.ended) : infoBlock(bd.id, seg, i)))
+        .join("");
+  return `<article class="board" id="board-${esc(bd.id)}">
+    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
+      <div class="counts">${counts}</div>
+      <button class="link" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the inbox">Dismiss</button></header>
+    ${issues}${body}</article>`;
+}
+
+function render() {
+  if (!view) return;
+  const active = document.activeElement?.dataset?.focus;
+  const sel = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const scrollY = window.scrollY;
+
+  let open = 0;
+  for (const s of view.sessions) for (const b of s.boards) open += b.counts.open + b.counts.changed;
+  summary.textContent = view.sessions.length ? `${open} waiting on you` : "";
+  sendBtn.disabled = view.queued === 0;
+  sendBtn.textContent = view.queued ? `Send ${view.queued} queued` : "Nothing queued";
+  document.title = open ? `(${open}) Inbox` : "Inbox";
+
+  root.innerHTML = view.sessions.length
+    ? view.sessions
+        .map(
+          (s) => `<section class="session ${s.ended ? "ended" : ""}">
+          <h2>${esc(s.label)} <code>${esc(s.session.slice(0, 8))}</code> <span class="path">${esc(s.cwd)}</span>
+            ${s.ended ? '<span class="badge ended">session ended: answers will not be delivered</span>' : ""}</h2>
+          ${s.boards.map((bd) => boardView(s, bd)).join("")}</section>`,
+        )
+        .join("")
+    : `<p class="empty">Nothing waiting. Agents post here with <code>inbox ask board.md</code>.</p>`;
+
+  for (const t of root.querySelectorAll("textarea")) autosize(t);
+  if (active) {
+    const el = root.querySelector(`[data-focus="${CSS.escape(active)}"]`);
+    if (el) {
+      el.focus();
+      if (sel) el.setSelectionRange(sel[0], sel[1]);
+    }
+  }
+  window.scrollTo(0, scrollY);
+  if (!scrolled && location.hash) {
+    document.querySelector(location.hash)?.scrollIntoView();
+    scrolled = true;
+  }
+}
+
+function autosize(t) {
+  t.style.height = "auto";
+  t.style.height = t.scrollHeight + 2 + "px";
+}
+
+function findSeg(key) {
+  const [boardId, blockId] = key.split("/");
+  for (const s of view.sessions)
+    for (const bd of s.boards)
+      if (bd.id === boardId) return { bd, seg: bd.segments.find((x) => x.kind === "block" && x.block.id === blockId) };
+  return {};
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) console.error(path, await r.text());
+}
+
+async function queue(key, value) {
+  const { seg } = findSeg(key);
+  if (!seg) return;
+  const d = draft(key);
+  const [board, block] = key.split("/");
+  await post("/api/queue", { board, block, value, note: d.note ?? seg.queued?.note, hash: seg.block.hash });
+  if (value === null) {
+    d.checks = undefined;
+    d.text = undefined;
+  }
+  d.editing = false;
+}
+
+root.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el || el.disabled) return;
+  const key = el.dataset.key;
+  const action = el.dataset.action;
+  if (action === "check") {
+    const d = draft(key);
+    el.checked ? d.checks.add(el.dataset.value) : d.checks.delete(el.dataset.value);
+    return render();
+  }
+  e.preventDefault();
+  if (action === "pick") await queue(key, el.dataset.value);
+  if (action === "queue-checks") await queue(key, [...draft(key).checks]);
+  if (action === "queue-text") await queue(key, draft(key).text);
+  if (action === "unqueue") await queue(key, null);
+  if (action === "approve") {
+    const note = draft(key).note ?? findSeg(key).seg?.queued?.note;
+    if (el.dataset.value === "change" && !note?.trim()) {
+      const hint = root.querySelector(`[data-hint="${CSS.escape(key)}"]`);
+      if (hint) hint.textContent = "Say what to change in the note first.";
+      root.querySelector(`[data-focus="${CSS.escape(key + ":note")}"]`)?.focus();
+      return;
+    }
+    await queue(key, el.dataset.value);
+  }
+  if (action === "edit") draft(key).editing = true;
+  if (action === "cancel-edit") draft(key).editing = false;
+  if (action === "dismiss") await post("/api/dismiss", { board: el.dataset.board });
+  render();
+});
+
+let requeueTimer;
+root.addEventListener("input", (e) => {
+  const t = e.target;
+  if (!t.dataset.field) return;
+  autosize(t);
+  const key = t.dataset.key;
+  draft(key)[t.dataset.field] = t.value;
+  if (t.dataset.field === "text") {
+    const btn = t.parentElement.querySelector('[data-action="queue-text"]');
+    const qv = findSeg(key).seg?.queued?.value;
+    if (btn) btn.disabled = !t.value.trim() || t.value === qv;
+  }
+  if (t.dataset.field === "note") {
+    const seg = findSeg(key).seg;
+    if (seg?.queued) {
+      clearTimeout(requeueTimer);
+      requeueTimer = setTimeout(() => queue(key, seg.queued.value), 400);
+    }
+  }
+});
+
+root.addEventListener(
+  "toggle",
+  (e) => {
+    const k = e.target.dataset?.details;
+    if (!k) return;
+    if (e.target.open) (openDetails.add(k), closedDetails.delete(k));
+    else (closedDetails.add(k), openDetails.delete(k));
+  },
+  true,
+);
+
+async function send() {
+  if (!view?.queued) return;
+  sendBtn.disabled = true;
+  await post("/api/send", {});
+}
+sendBtn.addEventListener("click", send);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+});
+
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => conn.classList.add("up");
+  es.onmessage = (m) => {
+    view = JSON.parse(m.data);
+    render();
+  };
+  es.onerror = () => conn.classList.remove("up");
+}
+connect();
+setInterval(render, 60_000);
