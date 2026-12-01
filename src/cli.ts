@@ -23,19 +23,19 @@ import {
   type Answer,
 } from "./store.ts";
 
-const HELP = `inbox: a decision inbox for agent sessions
+const HELP = `board: a decision board for agent sessions
 
-  inbox ask <file.md> [--open]   check a board and post it to the inbox
-  inbox check <file.md>          check a board without posting it
-  inbox wait [--timeout 30m]     block until new answers arrive, print them, exit
-  inbox ack <id>... | --all      mark answers applied
-  inbox status [--all]           list this session's boards and block states
-  inbox end                      mark this session ended
-  inbox dismiss <file.md>        remove a board from the inbox
-  inbox serve                    run the server (ask starts it when needed)
+  board ask <file.md> [--open]   check a board and post it to the page
+  board check <file.md>          check a board without posting it
+  board wait [--timeout 30m]     block until new answers arrive, print them, exit
+  board ack <id>... | --all      mark answers applied
+  board status [--all]           list this session's boards and block states
+  board end                      mark this session ended
+  board dismiss <file.md>        remove a board from the page
+  board serve                    run the server (ask starts it when needed)
 
-Session: --session <id>, INBOX_SESSION, or CLAUDE_CODE_SESSION_ID.
-State: INBOX_HOME, default \${XDG_STATE_HOME:-~/.local/state}/inbox. Port: INBOX_PORT, default 4477.`;
+Session: --session <id>, BOARD_SESSION, or CLAUDE_CODE_SESSION_ID.
+State: BOARD_HOME, default \${XDG_STATE_HOME:-~/.local/state}/board. Port: BOARD_PORT, default 4477.`;
 
 const url = (board?: string) => `http://127.0.0.1:${port()}/${board ? `#board-${board}` : ""}`;
 
@@ -56,12 +56,12 @@ async function main(argv: string[]) {
   switch (cmd) {
     case "check":
     case "ask": {
-      if (args.length !== 1) return fail(`usage: inbox ${cmd} <file.md>`);
+      if (args.length !== 1) return fail(`usage: board ${cmd} <file.md>`);
       const file = args[0];
       const board = checkFile(file);
       if (board.issues.length) {
         console.error(formatIssues(file, board.issues));
-        return fail(`${board.issues.length} problem(s); fix them and run inbox ${cmd} again`);
+        return fail(`${board.issues.length} problem(s); fix them and run board ${cmd} again`);
       }
       const blocks = board.segments.filter((s) => s.kind === "block").length;
       if (cmd === "check") return console.log(`ok: ${blocks} block(s)`);
@@ -70,7 +70,7 @@ async function main(argv: string[]) {
       const entry = registerBoard(file, session, process.cwd(), pid);
       await ensureServer();
       console.log(`posted ${basename(file)} (${blocks} blocks) at ${url(entry.id)}`);
-      console.log("Edit the file to update the board. Run `inbox wait` as a background command to hear answers.");
+      console.log("Edit the file to update the board. Run `board wait` as a background command to hear answers.");
       if (values.open) spawn("open", [url(entry.id)], { stdio: "ignore", detached: true }).unref();
       return;
     }
@@ -97,7 +97,7 @@ async function main(argv: string[]) {
       const session = sessionFrom(values.session);
       const answers = readAnswers(session);
       const ids = values.all ? answers.slice(0, readCursor(session)).map((a) => a.id) : args;
-      if (!ids.length) return fail("usage: inbox ack <id>... | --all");
+      if (!ids.length) return fail("usage: board ack <id>... | --all");
       const known = new Set(answers.map((a) => a.id));
       const unknown = ids.filter((id) => !known.has(id));
       if (unknown.length) return fail(`not answers for this session: ${unknown.join(", ")}`);
@@ -125,8 +125,8 @@ async function main(argv: string[]) {
       endSession(sessionFrom(values.session));
       return console.log("session marked ended");
     case "dismiss":
-      if (args.length !== 1) return fail("usage: inbox dismiss <file.md>");
-      return console.log(removeBoard(boardId(args[0])) ? "dismissed" : "not in the inbox");
+      if (args.length !== 1) return fail("usage: board dismiss <file.md>");
+      return console.log(removeBoard(boardId(args[0])) ? "dismissed" : "not posted");
     case "serve":
       serve(port());
       return;
@@ -160,13 +160,13 @@ function printAnswers(answers: Answer[]) {
     const value = Array.isArray(a.value) ? `[${a.value.map(label).join(", ")}]` : label(a.value);
     console.log(`${a.id} ${basename(a.file)}#${a.block} ${a.type}: ${value}${a.note ? ` (note: ${a.note})` : ""}${stale}`);
   }
-  console.log(`Apply them, then: inbox ack ${answers.map((a) => a.id).join(" ")}`);
+  console.log(`Apply them, then: board ack ${answers.map((a) => a.id).join(" ")}`);
 }
 
 async function ping(): Promise<boolean> {
   try {
     const r = await fetch(`http://127.0.0.1:${port()}/api/ping`, { signal: AbortSignal.timeout(500) });
-    return ((await r.json()) as { inbox?: boolean }).inbox === true;
+    return ((await r.json()) as { board?: boolean }).board === true;
   } catch {
     return false;
   }

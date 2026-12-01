@@ -11,8 +11,8 @@ const fence = "```";
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "inbox-test-"));
-  process.env.INBOX_HOME = join(dir, "state");
+  dir = mkdtempSync(join(tmpdir(), "board-test-"));
+  process.env.BOARD_HOME = join(dir, "state");
 });
 
 const blockSeg = (id: string) => {
