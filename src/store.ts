@@ -5,19 +5,19 @@ import { join, resolve } from "node:path";
 
 /**
  * State layout, all under home():
- *   boards.json             registry, written only by `inbox ask`
+ *   boards.json             registry, written only by `board ask`
  *   queue.json              picked but unsent answers, written only by the server
  *   answers/<session>.jsonl sent answers, appended only by the server
- *   cursors/<session>       how many answers `inbox wait` has delivered
+ *   cursors/<session>       how many answers `board wait` has delivered
  *   acks.jsonl, ended.jsonl append-only, written by the CLI
  * Each file has one writer, so no locking is needed.
  */
 export function home(): string {
-  return process.env.INBOX_HOME ?? join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "inbox");
+  return process.env.BOARD_HOME ?? join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "board");
 }
 
 export function port(): number {
-  return Number(process.env.INBOX_PORT ?? 4477);
+  return Number(process.env.BOARD_PORT ?? 4477);
 }
 
 export interface BoardEntry {
@@ -91,8 +91,8 @@ export function boardId(file: string): string {
 }
 
 export function sessionFrom(flag?: string): string {
-  const s = flag ?? process.env.INBOX_SESSION ?? process.env.CLAUDE_CODE_SESSION_ID;
-  if (!s) throw new Error("no session id: pass --session <id> or set INBOX_SESSION");
+  const s = flag ?? process.env.BOARD_SESSION ?? process.env.CLAUDE_CODE_SESSION_ID;
+  if (!s) throw new Error("no session id: pass --session <id> or set BOARD_SESSION");
   return s;
 }
 

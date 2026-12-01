@@ -1,10 +1,10 @@
 {
-  "name": "inbox",
+  "name": "board",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "bin": {
-    "inbox": "bin/inbox"
+    "board": "bin/board"
   },
   "scripts": {
     "test": "vitest run",

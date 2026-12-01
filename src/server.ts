@@ -37,7 +37,7 @@ export function serve(port: number) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     try {
-      if (req.method === "GET" && url.pathname === "/api/ping") return json(res, 200, { inbox: true, pid: process.pid });
+      if (req.method === "GET" && url.pathname === "/api/ping") return json(res, 200, { board: true, pid: process.pid });
       if (req.method === "GET" && url.pathname === "/api/state") {
         refresh();
         return json(res, 200, view);
@@ -84,7 +84,7 @@ export function serve(port: number) {
       json(res, 500, { error: (e as Error).message });
     }
   });
-  server.listen(port, "127.0.0.1", () => console.log(`inbox on http://127.0.0.1:${port}`));
+  server.listen(port, "127.0.0.1", () => console.log(`board on http://127.0.0.1:${port}`));
   return server;
 }
 
