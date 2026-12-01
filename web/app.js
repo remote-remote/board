@@ -186,7 +186,7 @@ function boardView(s, bd) {
   return `<article class="board" id="board-${esc(bd.id)}">
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div>
-      <button class="btn ghost sm" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the inbox">Dismiss</button></header>
+      <button class="btn ghost sm" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the page">Dismiss</button></header>
     ${issues}${body}</article>`;
 }
 
@@ -201,7 +201,7 @@ function render() {
   summary.textContent = view.sessions.length ? `${open} waiting on you` : "";
   sendBtn.disabled = view.queued === 0;
   sendBtn.textContent = view.queued ? `Send ${view.queued} queued` : "Nothing queued";
-  document.title = open ? `(${open}) Inbox` : "Inbox";
+  document.title = open ? `(${open}) Board` : "Board";
 
   root.innerHTML = view.sessions.length
     ? view.sessions
@@ -212,7 +212,7 @@ function render() {
           ${s.boards.map((bd) => boardView(s, bd)).join("")}</section>`,
         )
         .join("")
-    : `<p class="empty">Nothing waiting. Agents post here with <code>inbox ask board.md</code>.</p>`;
+    : `<p class="empty">Nothing waiting. Agents post here with <code>board ask board.md</code>.</p>`;
 
   for (const t of root.querySelectorAll("textarea")) autosize(t);
   if (active) {
@@ -333,7 +333,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
 });
 
-const THEME_KEY = "inbox-theme";
+const THEME_KEY = "board-theme";
 const themeBtn = document.getElementById("theme");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 function setTheme(t) {

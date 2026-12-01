@@ -3,18 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Inbox</title>
+  <title>Board</title>
   <script>
     // Before first paint, so the page never flashes the wrong theme. app.js owns the toggle.
     document.documentElement.dataset.theme =
-      localStorage.getItem("inbox-theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      localStorage.getItem("board-theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   </script>
   <link rel="stylesheet" href="tokens.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
-    <h1>Inbox</h1>
+    <h1>Board</h1>
     <span class="summary" id="summary"></span>
     <span class="conn" id="conn" title="Disconnected"></span>
     <button class="btn ghost sm" id="theme" type="button"></button>

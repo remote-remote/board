@@ -1,6 +1,6 @@
 {
-  "name": "inbox",
+  "name": "board",
   "version": "0.1.0",
-  "description": "A local decision inbox: post markdown boards with typed blocks, the user answers in the browser, and answers come back to the session that asked",
+  "description": "A local decision board: post markdown boards with typed blocks, the user answers in the browser, and answers come back to the session that asked",
   "author": { "name": "remote-remote" }
 }

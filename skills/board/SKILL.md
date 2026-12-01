@@ -1,13 +1,13 @@
 ---
-name: inbox
-description: Post decisions, choices, approvals, or open questions for the user to answer in the local inbox page, and receive their answers. Use when work needs the user to pick between options, approve a change, choose a set of items, or answer a question, and a page would be easier than terminal text.
+name: board
+description: Post decisions, choices, approvals, or open questions for the user to answer on the local board page, and receive their answers. Use when work needs the user to pick between options, approve a change, choose a set of items, or answer a question, and a page would be easier than terminal text.
 ---
 
-# Posting decisions to the inbox
+# Posting decisions to the board
 
-Write a markdown file, then run `inbox ask <file>`. The `inbox` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML. `inbox ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
+Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
 
-Then run `inbox wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `inbox ack <id>...`. Run `inbox wait` again while blocks stay open.
+Then run `board wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `board ack <id>...`. Run `board wait` again while blocks stay open.
 
 To update the board, edit the file. The page updates live. If you change a block the user already answered, it reopens for them. To reply to an answer, add `replies:` to the block, which does not reopen it.
 
@@ -59,4 +59,4 @@ claim: All 16 tests pass.
 
 ## Other commands
 
-`inbox status` lists your boards and each block's state: open, queued, sent, applied, or changed. `inbox end` greys out your boards when you finish.
+`board status` lists your boards and each block's state: open, queued, sent, applied, or changed. `board end` greys out your boards when you finish.
