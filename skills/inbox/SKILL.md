@@ -1,6 +1,11 @@
+---
+name: inbox
+description: Post decisions, choices, approvals, or open questions for the user to answer in the local inbox page, and receive their answers. Use when work needs the user to pick between options, approve a change, choose a set of items, or answer a question, and a page would be easier than terminal text.
+---
+
 # Posting decisions to the inbox
 
-Write a markdown file, then run `inbox ask <file>`. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML. `inbox ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
+Write a markdown file, then run `inbox ask <file>`. The `inbox` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML. `inbox ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
 
 Then run `inbox wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `inbox ack <id>...`. Run `inbox wait` again while blocks stay open.
 

@@ -1,6 +1,6 @@
 # inbox
 
-A throwaway prototype of a decision inbox. Agent sessions post markdown boards with typed fenced blocks, a fixed renderer draws them at `http://127.0.0.1:4477`, the user answers, and `inbox wait` hands each answer back to the session that asked. The agent writes no HTML. `FORMAT.md` is everything an agent needs to know.
+A throwaway prototype of a decision inbox. Agent sessions post markdown boards with typed fenced blocks, a fixed renderer draws them at `http://127.0.0.1:4477`, the user answers, and `inbox wait` hands each answer back to the session that asked. The agent writes no HTML. `skills/inbox/SKILL.md` is everything an agent needs to know. The repo is also a Claude Code plugin and its own local marketplace: `bin/` goes on PATH and the skill loads.
 
 ```sh
 pnpm install
