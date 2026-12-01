@@ -1,12 +1,12 @@
 {
-  "name": "inbox",
+  "name": "board",
   "owner": { "name": "remote-remote" },
   "plugins": [
     {
-      "name": "inbox",
+      "name": "board",
       "source": "./",
-      "description": "A local decision inbox for agent sessions"
+      "description": "A local decision board for agent sessions"
     }
   ],
-  "description": "A local decision inbox for agent sessions"
+  "description": "A local decision board for agent sessions"
 }
