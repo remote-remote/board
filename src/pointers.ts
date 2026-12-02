@@ -36,6 +36,19 @@ export function resolvePointer(p: PointerSpec, baseDir: string): Resolved {
   }
 }
 
+/** Reads an `html` block's `path=` file. The page and `board ask` both read it, so it is never cached. */
+export function readHtml(path: string, baseDir: string): { ok: true; html: string } | { ok: false; error: string } {
+  const full = resolve(baseDir, path);
+  try {
+    if (!existsSync(full)) return { ok: false, error: `no such file: ${full}` };
+    if (!statSync(full).isFile()) return { ok: false, error: `not a file: ${full}` };
+    const html = readFileSync(full, "utf8").trim();
+    return html ? { ok: true, html } : { ok: false, error: `${path} is empty; write the mockup's markup in it` };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
 function resolveDiff(p: PointerSpec, baseDir: string): Resolved {
   const repo = resolve(baseDir, p.repo ?? ".");
   const git = (...args: string[]) =>

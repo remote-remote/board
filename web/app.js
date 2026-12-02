@@ -315,9 +315,11 @@ function frameDoc(html, theme) {
 <script>${FRAME_SIZER}</script></head><body>${html}</body></html>`;
 }
 
-function mockupView(key, b) {
+function mockupView(key, b, error) {
   mockupBlocks.set(key, b);
-  const body = frameCss === undefined ? `<div class="diagram-wait muted">Loading mockup…</div>` : `<div class="mockup-frame" data-mockup="${esc(key)}"></div>`;
+  const body = error
+    ? `<div class="ptr-err">Cannot show the mockup: ${esc(error)}</div>`
+    : frameCss === undefined ? `<div class="diagram-wait muted">Loading mockup…</div>` : `<div class="mockup-frame" data-mockup="${esc(key)}"></div>`;
   return `<figure class="block diagram mockup">${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${body}${replies(b)}</figure>`;
 }
 
@@ -400,7 +402,7 @@ function infoBlock(boardId, seg, i) {
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
   if (b.type === "mermaid") return diagramView(b);
-  if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, b);
+  if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, b, seg.error);
   if (b.type === "evidence") {
     return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
   }
