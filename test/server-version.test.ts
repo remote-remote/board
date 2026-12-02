@@ -42,11 +42,24 @@ async function fakeServer(fields: Omit<Ping, "board" | "pid">): Promise<ChildPro
 
 const exited = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null;
 
-function ask() {
+const run = (...args: string[]) => promisify(execFile)(process.execPath, ["--no-warnings", CLI, ...args], { env, cwd: dir });
+
+function ask(text = "# B\n") {
   const board = join(dir, "board.md");
-  writeFileSync(board, "# B\n");
-  return promisify(execFile)(process.execPath, ["--no-warnings", CLI, "ask", board, "--session", "s1"], { env, cwd: dir });
+  writeFileSync(board, text);
+  return run("ask", board, "--session", "s1");
 }
+
+/** A board that fails its check. Resolves with the CLI's output, since the CLI exits 1. */
+const BAD = "# B\n\n<b>raw</b>\n";
+const refused = (cmd: "ask" | "check") => {
+  const board = join(dir, "board.md");
+  writeFileSync(board, BAD);
+  return run(cmd, board, "--session", "s1").then(
+    () => expect.fail(`board ${cmd} accepted a bad board`),
+    (e: { code: number; stdout: string; stderr: string }) => e,
+  );
+};
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "board-version-"));
@@ -97,6 +110,34 @@ describe("ensureServer", () => {
     const { stderr } = await ask();
     expect(stderr).toMatch(/runs code from \/elsewhere\/board/);
     expect(exited(other)).toBe(false);
+  });
+});
+
+describe("a refused board", () => {
+  it("still replaces a stale server, and registers nothing", async () => {
+    const stale = await fakeServer({ version: "old", root: ROOT });
+    const { code, stdout, stderr } = await refused("ask");
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/problem\(s\)/);
+    expect(stdout).toMatch(/restarted the board server/);
+    expect(exited(stale)).toBe(true);
+    expect(await ping()).toMatchObject({ version: codeVersion(), root: ROOT });
+    const { stdout: status } = await run("status", "--all");
+    expect(status).toBe("");
+  });
+
+  it("starts no server when none runs", async () => {
+    const { code } = await refused("ask");
+    expect(code).toBe(1);
+    expect(await ping()).toBeUndefined();
+  });
+
+  it("leaves the server alone under board check", async () => {
+    const stale = await fakeServer({ version: "old", root: ROOT });
+    const { code, stdout } = await refused("check");
+    expect(code).toBe(1);
+    expect(stdout).not.toMatch(/restarted/);
+    expect(exited(stale)).toBe(false);
   });
 });
 
