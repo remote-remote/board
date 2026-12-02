@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { openSync } from "node:fs";
+import { mkdirSync, openSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { checkFile, formatIssues } from "./check.ts";
@@ -62,6 +62,8 @@ async function main(argv: string[]) {
       const board = await checkFile(file);
       if (board.issues.length) {
         console.error(formatIssues(file, board.issues));
+        // A session testing page code against a bad board still needs the new server.
+        if (cmd === "ask") await ensureServer({ start: false });
         return fail(`${board.issues.length} problem(s); fix them and run board ${cmd} again`);
       }
       const blocks = board.segments.filter((s) => s.kind === "block").length;
@@ -200,11 +202,11 @@ async function dismiss(id: string): Promise<boolean> {
 /**
  * Starts a server, or replaces one from this checkout that loaded other code. A server that predates the version check
  * reports no root and counts as this checkout's. The kill targets the stale pid, never the port, so a second CLI racing
- * this one cannot stop the server that replaced it.
+ * this one cannot stop the server that replaced it. With `start: false`, it only replaces a stale server.
  */
-async function ensureServer() {
+async function ensureServer({ start = true } = {}) {
   const running = await ping();
-  if (running && running.version === codeVersion()) return;
+  if (running ? running.version === codeVersion() : !start) return;
   if (running?.root && running.root !== ROOT) {
     console.error(`the server on port ${port()} runs code from ${running.root}, not ${ROOT}; leaving it running`);
     return;
@@ -218,6 +220,7 @@ async function ensureServer() {
     await until(async () => (await ping())?.pid !== running.pid, `server ${running.pid} did not stop`);
     if (await ping()) return; // another CLI already started the new one
   }
+  mkdirSync(home(), { recursive: true });
   const log = openSync(join(home(), "server.log"), "a");
   spawn(process.execPath, ["--no-warnings", join(import.meta.dirname, "cli.ts"), "serve"], {
     detached: true,
