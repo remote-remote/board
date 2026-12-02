@@ -34,7 +34,7 @@ A block body is `key: value` lines, and `key:` followed by `- item` lines. Every
 
 - `checklist`: `question:` and `items:`, written like options. The user sends the set of keys they checked. Items marked `recommended` start checked.
 - `question`: `question:`, optional `placeholder:`. The user sends free text, or skips it, which `board wait` prints as `(no answer)`.
-- `approve`: `question:` and one pointer: `file: path:10-40`, `diff: main...HEAD`, or `log: path`. The user sends `yes`, `no`, or `change` with a note.
+- `approve`: `question:` and one pointer: `file: path:10-40`, `diff: main...HEAD`, or `log: path`. Add `repo:` with a `diff:` when the board is outside the repository. The user sends `yes`, `no`, or `change` with a note.
 
 ## Pointer blocks
 
