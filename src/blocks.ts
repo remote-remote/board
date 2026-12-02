@@ -296,7 +296,7 @@ function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, 
   return { block: raw.type === "mermaid" ? { ...base, type: "mermaid", source: body } : { ...base, type: "html", html: body }, issues };
 }
 
-/** A resource the browser would fetch: a src or link href, a CSS url(), or an @import. A plain link is not a load. */
+/** A resource the browser would fetch: a src, srcset, poster, data, or href on a loading tag, a background attribute, a CSS url(), or an @import. A plain link is not a load. */
 const NETWORK_LOAD = /<(?:script|link|img|iframe|source|video|audio|embed|object|image|use|input)\b[^>]*?(?<![\w-])(?:src|srcset|href|data|poster)\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|<[a-z][\w-]*\b[^>]*?(?<![\w-])background\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|url\(\s*["']?(?:https?:)?\/\/[^\s"')]*|@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/[^\s"';)]*/i;
 
 const FIELD_LINE = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
