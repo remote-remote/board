@@ -49,6 +49,19 @@ The renderer reads the content, so write one line. Paths resolve from the board 
 
 `diff` without `range` shows the working tree. Add `repo=<path>` when the board is outside the repository. Each takes an optional `title:`.
 
+## Diagrams
+
+````
+```mermaid title="Answer loop"
+flowchart LR
+  ask[board ask] --> page[Page] --> wait[board wait]
+```
+````
+
+The body is Mermaid source, written as Mermaid expects, not as `key: value` lines. The fence line takes an optional `title=`. A diagram has no answer and needs no `id`.
+
+Draw one when the point is a shape the reader would otherwise rebuild from prose: a flow with branches, a sequence between parties, dependencies, or states. Keep it to the nodes the decision turns on. Do not draw a list, a single step, or a diagram that repeats the prose next to it. `board ask` does not check Mermaid syntax. The page shows a parse error in place of the diagram, so look at the page after posting one.
+
 ## Evidence
 
 ````
