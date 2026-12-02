@@ -165,3 +165,12 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
   .board { padding-inline: var(--space-4); }
   .board-head { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); flex-wrap: wrap; }
 }
+
+/* Mermaid diagrams */
+.diagram { margin: var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.diagram figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
+.diagram-svg { overflow-x: auto; text-align: center; }
+.diagram-svg svg { max-width: 100%; height: auto; }
+.diagram-wait { padding: var(--space-6) 0; text-align: center; font-size: 13px; }
+.diagram-src { margin: var(--space-2) 0 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); font-size: 12px; line-height: 18px; overflow-x: auto; }
+.diagram .ptr-err pre { margin: var(--space-2) 0 0; font-size: 12px; line-height: 18px; white-space: pre-wrap; }
