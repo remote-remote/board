@@ -1,8 +1,8 @@
 /* Agent Board design tokens, from the Agent Board design artifact: https://claude.ai/artifact/4Sg1NKBaTAfwaUqihD8bZo
    Themes share every name; add a theme as another [data-theme] block. */
 :root {
-  --font-sans: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Inter Variable", Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --space-1: 4px;
   --space-2: 8px;

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { isAnswerType } from "./blocks.ts";
 import { buildView, type View } from "./model.ts";
 import { dismissBoard, listBoards, queueKey, sendQueued, setQueued, type AnswerValue } from "./store.ts";
@@ -20,6 +20,46 @@ function vendorFile(name: string) {
     const content = readFileSync(createRequire(import.meta.url).resolve(VENDOR[name]));
     hit = { content, etag: etag(content) };
     vendorCache.set(name, hit);
+  }
+  return hit;
+}
+
+/** Packages whose variable-weight faces, upright and italic, make up /vendor/fonts.css. Both are under the SIL OFL 1.1. */
+const FONT_PACKAGES = ["@fontsource-variable/inter", "@fontsource-variable/jetbrains-mono"];
+let fonts: { css: Buffer; etag: string; files: Map<string, string> } | undefined;
+
+/** One stylesheet for every bundled face, with URLs under /vendor/fonts/ and each font's copyright and license up top. */
+function fontBundle() {
+  if (fonts) return fonts;
+  const require = createRequire(import.meta.url);
+  const files = new Map<string, string>();
+  const notices: string[] = [];
+  const faces: string[] = [];
+  for (const pkg of FONT_PACKAGES) {
+    const dir = dirname(require.resolve(`${pkg}/LICENSE`));
+    notices.push(readFileSync(join(dir, "LICENSE"), "utf8").split("\n")[0].replace(/ \S+\.ttf: .*/, ""));
+    for (const sheet of ["wght.css", "wght-italic.css"])
+      faces.push(
+        readFileSync(join(dir, sheet), "utf8").replace(/url\(\.\/files\/([\w.-]+\.woff2)\)/g, (_, file: string) => {
+          files.set(file, join(dir, "files", file));
+          return `url(/vendor/fonts/${file})`;
+        }),
+      );
+  }
+  const header = `/* Bundled fonts, licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).\n${notices.map((n) => `   ${n}`).join("\n")}\n   The full license ships in each package's LICENSE file. */\n`;
+  const css = Buffer.from(header + faces.join("\n"));
+  fonts = { css, etag: etag(css), files };
+  return fonts;
+}
+
+function fontFile(name: string) {
+  const path = fontBundle().files.get(name);
+  if (!path) return undefined;
+  let hit = vendorCache.get(path);
+  if (!hit) {
+    const content = readFileSync(path);
+    hit = { content, etag: etag(content) };
+    vendorCache.set(path, hit);
   }
   return hit;
 }
@@ -86,16 +126,18 @@ export function serve(port: number) {
         refresh();
         return json(res, 200, { ok: true, dismissed });
       }
+      if (req.method === "GET" && url.pathname === "/vendor/fonts.css") return cached(req, res, "text/css", fontBundle().css, fontBundle().etag);
+      if (req.method === "GET" && url.pathname.startsWith("/vendor/fonts/")) {
+        const font = fontFile(url.pathname.slice("/vendor/fonts/".length));
+        if (!font) return json(res, 404, { error: "not found" });
+        // html blocks render in sandboxed frames with an opaque origin, and font loads are CORS requests.
+        return cached(req, res, "font/woff2", font.content, font.etag, { "access-control-allow-origin": "*" });
+      }
       if (req.method === "GET" && url.pathname.startsWith("/vendor/")) {
         const name = url.pathname.slice("/vendor/".length);
         if (!Object.hasOwn(VENDOR, name)) return json(res, 404, { error: "not found" });
         const { content, etag } = vendorFile(name);
-        if (req.headers["if-none-match"] === etag) {
-          res.writeHead(304, { etag });
-          return res.end();
-        }
-        res.writeHead(200, { "content-type": TYPES[extname(name)], etag });
-        return res.end(content);
+        return cached(req, res, TYPES[extname(name)], content, etag);
       }
       if (req.method === "GET") {
         const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
@@ -111,6 +153,15 @@ export function serve(port: number) {
   });
   server.listen(port, "127.0.0.1", () => console.log(`board on http://127.0.0.1:${port}`));
   return server;
+}
+
+function cached(req: IncomingMessage, res: ServerResponse, type: string, content: Buffer, tag: string, headers: Record<string, string> = {}) {
+  if (req.headers["if-none-match"] === tag) {
+    res.writeHead(304, { etag: tag, ...headers });
+    return res.end();
+  }
+  res.writeHead(200, { "content-type": type, etag: tag, ...headers });
+  return res.end(content);
 }
 
 function etag(buf: Buffer) {

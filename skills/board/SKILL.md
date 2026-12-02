@@ -95,7 +95,7 @@ The body is raw HTML, rendered in a sandboxed frame sized to its content. The fe
 
 Use one only when the decision turns on how something looks: a layout, a component state, or a before and after. Everything else has a block: options go in `decision`, a sequence in `mermaid`, code in `file` or `diff`, and prose in markdown. A mockup costs many more tokens than the blocks, so keep it to the part the decision is about, not a whole page.
 
-The frame loads nothing from the network, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)`, and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
+The frame loads nothing from the network, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)` (Inter), `var(--font-mono)` (JetBrains Mono), and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
 
 ## Evidence
 
