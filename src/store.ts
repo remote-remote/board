@@ -5,12 +5,12 @@ import { join, resolve } from "node:path";
 
 /**
  * State layout, all under home():
- *   boards.json             registry, written only by `board ask`
- *   queue.json              picked but unsent answers, written only by the server
+ *   boards.json             registry, written by `board ask` and by dismiss
+ *   queue.json              picked but unsent answers, written by the server, or by `board dismiss` when no server runs
  *   answers/<session>.jsonl sent answers, appended only by the server
  *   cursors/<session>       how many answers `board wait` has delivered
  *   acks.jsonl, ended.jsonl append-only, written by the CLI
- * Each file has one writer, so no locking is needed.
+ * Each file has one writer at a time, so no locking is needed.
  */
 export function home(): string {
   return process.env.BOARD_HOME ?? join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "board");
@@ -108,10 +108,14 @@ export function registerBoard(file: string, session: string, cwd: string, pid?: 
   return entry;
 }
 
-export function removeBoard(id: string): boolean {
+/** Removes a board from the page, with any answers queued on it, which could never be sent. */
+export function dismissBoard(id: string): boolean {
   const boards = listBoards();
   const kept = boards.filter((b) => b.id !== id);
   writeJson(p("boards.json"), kept);
+  const queue = readQueue();
+  const left = Object.fromEntries(Object.entries(queue).filter(([, q]) => q.board !== id));
+  if (Object.keys(left).length < Object.keys(queue).length) writeJson(p("queue.json"), left);
   return kept.length < boards.length;
 }
 
