@@ -126,6 +126,19 @@ describe("readTimeline", () => {
     ]);
   });
 
+  it("shows a pr only on review items", () => {
+    item("done", "a.md", "# A\n\n- done: 2026-12-02 10:00\n- pr: 16\n");
+    item("cancelled", "b.md", "# B\n\n- cancelled: 2026-12-02 11:00\n- pr: https://github.com/o/r/pull/17\n");
+    item("active", "c.md", "# C\n\n- pr: 18\n");
+    const r = readTimeline(dir, dir);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.items.map((i) => [i.id, i.pr, i.prUrl])).toEqual([
+      ["a", undefined, undefined],
+      ["b", undefined, undefined],
+      ["c", undefined, undefined],
+    ]);
+  });
+
   it("never marks a review item held", () => {
     item("review", "a.md", "# A\n\n- review: 2026-12-02 10:00\n- held: stale\n");
     const r = readTimeline(dir, dir);

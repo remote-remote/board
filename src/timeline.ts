@@ -113,7 +113,7 @@ function toItem(r: Read): TimelineItem {
     tag: r.fields.owner === "user" ? "you" : r.fields.owner === "retro" ? "retro" : r.fields.repo || undefined,
     extra,
     held,
-    ...prOf(r.fields.pr),
+    ...(r.state === "review" ? prOf(r.fields.pr) : {}),
     note: r.note,
   };
 }
