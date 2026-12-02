@@ -181,6 +181,19 @@ describe("answer loop", () => {
     }
   });
 
+  it("answers 404 for a missing static file and keeps names inside web/", async () => {
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      for (const ok of ["/", "/app.js", "/style.css"]) expect((await fetch(base + ok)).status, ok).toBe(200);
+      for (const missing of ["/favicon.ico", "/nope.css", "/..%2Fpackage.json", "/%2e%2e/package.json"])
+        expect((await fetch(base + missing)).status, missing).toBe(404);
+    } finally {
+      server.close();
+    }
+  });
+
   it("drops a dismissed board's queued answers and keeps other boards' answers", async () => {
     const a = join(dir, "a.md");
     const b = join(dir, "b.md");
