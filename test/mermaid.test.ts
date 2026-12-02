@@ -66,6 +66,15 @@ describe("mermaid syntax check", () => {
     expect("window" in globalThis).toBe(false);
   });
 
+  it("reports an error on the line it shows on when the grammar starts the token a line earlier", async () => {
+    const gantt = [`${fence}mermaid`, "gantt", "  title x", "  section s", "  t :a1, 2024-01-01, 3d", "", "", "  ::::", "  t2 :a2, 2024-01-05, 3d", fence].join("\n");
+    expect(await check(gantt)).toEqual([expect.stringMatching(/^8: Mermaid: Parse error on line 8:/)]);
+    const journey = [`${fence}mermaid`, "journey", "  title x", "  section s", "    a: 5: Me", "  ::: bad", "    b: 3: Me", fence].join("\n");
+    expect(await check(journey)).toEqual([expect.stringMatching(/^6: Mermaid: Parse error on line 6:/)]);
+    const timeline = [`${fence}mermaid`, "timeline", "  title x", "  2002 : a", "  ::::", "  2004 : b", fence].join("\n");
+    expect(await check(timeline)).toEqual([expect.stringMatching(/^5: Mermaid: Parse error on line 5:/)]);
+  });
+
   // The check skips a TypeError as a browser-only failure, so it would also hide a DOMPurify the stub never reached.
   it("reaches the DOMPurify instance Mermaid sanitizes with", async () => {
     await mermaidError("flowchart TD\n  a --> b", 1);

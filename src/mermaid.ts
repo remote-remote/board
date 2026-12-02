@@ -49,10 +49,13 @@ export async function mermaidError(source: string, firstLine: number): Promise<{
     // A TypeError or ReferenceError means the parser reached for something only a browser has, not that the diagram is wrong.
     if (e instanceof TypeError || e instanceof ReferenceError) return undefined;
     const lines = parsedLines(source);
-    const toBoard = (n: number) => firstLine - 1 + (lines[Math.min(n, lines.length) - 1] ?? 1);
+    const toBoard = (n: number) => firstLine - 1 + (lines[Math.min(n, lines.length) - 1]?.line ?? 1);
     const raw = e instanceof Error ? e.message : String(e);
     // Jison grammars put the offending token's start in `hash.loc`; their message names the line the lexer stopped on, which can be later.
-    const loc = (e as { hash?: { loc?: { first_line?: number } } }).hash?.loc?.first_line;
+    const at = (e as { hash?: { loc?: { first_line: number; last_line: number; first_column: number } } }).hash?.loc;
+    // Some grammars start the token at the line break before it, so nothing of it shows on its first line.
+    const startsAtLineEnd = at && at.last_line > at.first_line && lines[at.first_line - 1]?.text.slice(at.first_column).trim() === "";
+    const loc = startsAtLineEnd ? at.last_line : at?.first_line;
     // Only a parser error names a line. Other errors can quote the source, whose own text may read "line N".
     const position = /^(Parse error on line|Parsing failed:|Lexical error on line)/.test(raw) ? /\berror on line (\d+)/g : undefined;
     const reported = loc ?? Number(position?.exec(raw)?.[1] ?? 1);
@@ -77,9 +80,9 @@ const directive = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*
 /**
  * Mermaid drops a leading `---` front matter block, `%%{...}%%` directives, `%%` comment lines
  * (and blank lines just before them), and blank lines at the start before it parses, and its
- * errors count lines in what is left. Returns the source line of each line Mermaid parses.
+ * errors count lines in what is left. Returns each line Mermaid parses, with its source line.
  */
-function parsedLines(source: string): number[] {
+function parsedLines(source: string): { line: number; text: string }[] {
   const src = source.split("\n");
   let i = 0;
   if (src[0]?.trim() === "---") {
@@ -88,18 +91,17 @@ function parsedLines(source: string): number[] {
   }
   // Removing a directive joins the lines it spanned; a NUL per swallowed newline keeps the source line count.
   const rest = src.slice(i).join("\n").replace(directive, (m) => "\0".repeat(m.split("\n").length - 1));
-  const kept: { line: number; blank: boolean }[] = [];
+  const kept: { line: number; text: string }[] = [];
   for (const marked of rest.split("\n")) {
     const line = i + 1;
     i += marked.split("\0").length;
     const text = marked.replaceAll("\0", "");
     if (/^\s*%%(?!{)./.test(text)) {
-      while (kept.at(-1)?.blank) kept.pop();
+      while (kept.at(-1)?.text.trim() === "") kept.pop();
       continue;
     }
-    const blank = text.trim() === "";
-    if (kept.length === 0 && blank) continue;
-    kept.push({ line, blank });
+    if (kept.length === 0 && text.trim() === "") continue;
+    kept.push({ line, text: kept.length === 0 ? text.trimStart() : text });
   }
-  return kept.map((k) => k.line);
+  return kept;
 }
