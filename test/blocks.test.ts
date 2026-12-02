@@ -167,3 +167,32 @@ ${fence}
     expect(c.block.hash).not.toBe(a.block.hash);
   });
 });
+
+describe("mermaid", () => {
+  it("keeps the body as raw source, colons and arrows included", () => {
+    const body = ["flowchart LR", "  a[Start: here] --> b{ok?}", "  b -- yes --> c", "", "  %% comment: kept"].join("\n");
+    const board = parseBoard(`intro\n\n${fence}mermaid title="Request flow"\n${body}\n${fence}`);
+    expect(board.issues).toEqual([]);
+    const seg = board.segments[1];
+    expect(seg.kind === "block" && seg.block).toMatchObject({ type: "mermaid", title: "Request flow", source: body, line: 3, replies: [] });
+  });
+
+  it("needs source and rejects fence fields other than id and title", () => {
+    const messages = parseBoard(`${fence}mermaid\n\n${fence}\n${fence}mermaid theme=dark\ngraph TD\n${fence}`).issues.map((i) => `${i.line}: ${i.message}`);
+    expect(messages).toEqual([expect.stringMatching(/^1: `mermaid` needs diagram source/), expect.stringMatching(/^4: unknown field `theme` in `mermaid`/)]);
+  });
+
+  it("hashes the source", () => {
+    const hash = (src: string) => {
+      const seg = parseBoard(`${fence}mermaid\n${src}\n${fence}`).segments[0];
+      return seg.kind === "block" ? seg.block.hash : "";
+    };
+    expect(hash("graph TD\n  a --> b")).toBe(hash("graph TD\n  a --> b"));
+    expect(hash("graph TD\n  a --> b")).not.toBe(hash("graph TD\n  a --> c"));
+  });
+
+  it("leaves the hash of other block types unchanged", () => {
+    const seg = parseBoard(`${fence}question id=q\nquestion: Q\n${fence}`).segments[0];
+    expect(seg.kind === "block" && seg.block.hash).toBe("a06749e50e71");
+  });
+});
