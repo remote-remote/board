@@ -55,9 +55,18 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  for (const c of children.splice(0)) if (!exited(c)) c.kill();
+  for (const c of children.splice(0))
+    if (!exited(c)) {
+      const gone = new Promise((r) => c.once("exit", r));
+      c.kill();
+      await gone;
+    }
   const p = await ping();
-  if (p) process.kill(p.pid);
+  try {
+    if (p) process.kill(p.pid);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+  }
 });
 
 describe("ensureServer", () => {
