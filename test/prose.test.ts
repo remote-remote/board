@@ -39,6 +39,20 @@ describe("raw HTML check", () => {
     ]);
   });
 
+  it("reports a raw tag at its own line when the same tag appears earlier as code", async () => {
+    const src = ["Use `<b>` to bold.", "", "Then <b>x</b>", "", `${fence}js`, "<div>", fence, "", "<div>raw</div>"].join("\n");
+    expect(await check(src)).toEqual([
+      expect.stringMatching(/^3: Raw HTML in prose: <b>/),
+      expect.stringMatching(/^3: Raw HTML in prose: <\/b>/),
+      expect.stringMatching(/^9: Raw HTML in prose: <div>raw<\/div>/),
+    ]);
+  });
+
+  it("reports multi-line HTML inside a blockquote at the line where it starts", async () => {
+    const src = ["# Board", "", "> Quote", ">", "> <div>", "> x", "> </div>"].join("\n");
+    expect(await check(src)).toEqual([expect.stringMatching(/^5: Raw HTML in prose: <div>/)]);
+  });
+
   it("accepts HTML inside code spans, fenced code, and html blocks", async () => {
     const src = `Use \`<br>\` here.\n\n${fence}html\n<p>x</p>\n${fence}\n\n${fence}html title="Card"\n<div>mockup</div>\n${fence}\n\n<https://example.com>`;
     expect(await check(src)).toEqual([]);
