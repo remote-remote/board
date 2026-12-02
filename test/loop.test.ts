@@ -147,6 +147,40 @@ describe("answer loop", () => {
     }
   });
 
+  it("serves the bundled fonts and their stylesheet, with every font it names", async () => {
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const res = await fetch(base + "/vendor/fonts.css");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/css");
+      const css = await res.text();
+      expect(css).toMatch(/SIL Open Font License/);
+      expect(css).toMatch(/The Inter Project Authors/);
+      expect(css).toMatch(/The JetBrains Mono Project Authors/);
+      expect(css).toContain("font-family: 'Inter Variable'");
+      expect(css).toContain("font-family: 'JetBrains Mono Variable'");
+      expect(css).toMatch(/font-style: italic/);
+      expect(css).not.toContain("./files/");
+      const urls = [...css.matchAll(/url\((\/vendor\/fonts\/[\w.-]+\.woff2)\)/g)].map((m) => m[1]);
+      expect(urls).toContain("/vendor/fonts/inter-latin-wght-normal.woff2");
+      expect(urls).toContain("/vendor/fonts/jetbrains-mono-latin-wght-normal.woff2");
+      for (const u of urls) {
+        const font = await fetch(base + u);
+        expect(font.status, u).toBe(200);
+        expect(font.headers.get("content-type")).toBe("font/woff2");
+        // Sandboxed frames have an opaque origin, so their font loads are cross-origin.
+        expect(font.headers.get("access-control-allow-origin")).toBe("*");
+        expect(Buffer.from(await font.arrayBuffer()).subarray(0, 4).toString()).toBe("wOF2");
+      }
+      for (const bad of ["/vendor/fonts/nope.woff2", "/vendor/fonts/..%2Fpackage.json", "/vendor/fonts/LICENSE"])
+        expect((await fetch(base + bad)).status, bad).toBe(404);
+    } finally {
+      server.close();
+    }
+  });
+
   it("drops a dismissed board's queued answers and keeps other boards' answers", async () => {
     const a = join(dir, "a.md");
     const b = join(dir, "b.md");
