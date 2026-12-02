@@ -6,10 +6,10 @@ export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as cons
 
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type PointerType = (typeof POINTER_TYPES)[number];
-export type BlockType = AnswerType | PointerType | "evidence";
+export type BlockType = AnswerType | PointerType | "evidence" | "mermaid";
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence"]);
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid"]);
 
 export function isAnswerType(type: string): type is AnswerType {
   return (ANSWER_TYPES as readonly string[]).includes(type);
@@ -71,6 +71,7 @@ export type Block = Base &
     | { type: "approve"; question: string; pointer: PointerSpec; evidence?: Evidence }
     | { type: "diff" | "file" | "log"; title?: string; pointer: PointerSpec }
     | { type: "evidence"; claim: string; evidence: Evidence }
+    | { type: "mermaid"; title?: string; source: string }
   );
 
 export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
@@ -154,6 +155,7 @@ const FIELDS: Record<BlockType, { required: string[]; optional: string[] }> = {
   file: { required: ["path"], optional: ["lines", "title"] },
   log: { required: ["path"], optional: ["tail", "title"] },
   evidence: { required: ["claim", "kind"], optional: ["source"] },
+  mermaid: { required: [], optional: ["title"] },
 };
 
 export function parseBoard(src: string): ParsedBoard {
@@ -195,6 +197,7 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
   if (id !== undefined && !ID_RE.test(id)) at(`id \`${id}\` may use only letters, digits, ".", "_" and "-"`);
 
   const { id: _id, ...attrFields } = raw.attrs;
+  if (raw.type === "mermaid") return parseMermaid(raw, id, attrFields, issues, at);
   const fields: Record<string, unknown> = { ...attrFields, ...parseBody(raw.body, raw.line + 1, at) };
   const replies = fields.replies === undefined ? [] : toStringList(fields.replies, "replies", at);
   delete fields.replies;
@@ -275,6 +278,16 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
 }
 
 type At = (message: string, line?: number) => void;
+
+/** The body is Mermaid source, so it skips `parseBody`; fields come only from the fence line. */
+function parseMermaid(raw: RawBlock, id: string | undefined, fields: Record<string, string>, issues: Issue[], at: At): { block?: Block; issues: Issue[] } {
+  for (const k of Object.keys(fields)) if (k !== "title") at(`unknown field \`${k}\` in \`mermaid\`; allowed on the fence line: id, title`);
+  const source = raw.body.replace(/^(\s*\n)+/, "").trimEnd();
+  if (!source) at("`mermaid` needs diagram source between the fences");
+  if (issues.length) return { issues };
+  const hash = createHash("sha256").update(JSON.stringify([raw.type, fields, source])).digest("hex").slice(0, 12);
+  return { block: { id, line: raw.line, hash, replies: [], type: "mermaid", title: fields.title, source }, issues };
+}
 
 const FIELD_LINE = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
 const ITEM_LINE = /^\s*-(?:\s+(.*))?$/;
