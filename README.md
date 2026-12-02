@@ -11,7 +11,8 @@ pnpm test && pnpm typecheck
 ```
 
 - `src/blocks.ts` scans markdown for known fences and parses each block body as `key: value` and `- item` lines, except a `mermaid` or `html` body, which stays raw source.
-- `src/check.ts` adds pointer checks. `board ask` refuses a board with any issue.
+- `src/timeline.ts` reads a `timeline` block's directory of item files. `src/model.ts` reads it on every view build, so the server's poll keeps the rail current without a file watcher.
+- `src/check.ts` adds pointer and timeline checks. `board ask` refuses a board with any issue.
 - `src/model.ts` builds the page's view: each answer block's state is derived from the queue, the answers file, the acks, and the block's hash.
 - `src/server.ts` polls every 500 ms, pushes the whole view over SSE when it changes, and takes queue, send, and dismiss requests.
 - `web/` is the fixed renderer. It draws `mermaid` blocks with the Mermaid browser build, which the server serves from `node_modules` at `/vendor/mermaid.min.js`, and loads it only when a board has a diagram. It renders each `html` block in a sandboxed `srcdoc` frame with a CSP that blocks the network, the page's tokens inlined, and a script that reports the content height. Frames are kept across re-renders, so a mockup does not reload when the page updates.

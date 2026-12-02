@@ -69,7 +69,7 @@ describe("readTimeline", () => {
   it("orders closed items by close date, then active by start, then the queue by number", () => {
     item("done", "b.md", "# B\n\n- done: 2026-12-02 10:00\n- result: abc123\n");
     item("cancelled", "a.md", "# A\n\n- cancelled: 2026-12-01 09:00\n- reason: dropped\n");
-    item("active", "d.md", "# D\n\n- started: 2026-12-02 12:00\n");
+    item("active", "d.md", "# D\n");
     item("active", "c.md", "# C\n\n- started: 2026-12-02 11:00\n- repo: board\n");
     item("queued", "100-f.md", "# F\n\n- owner: user\n");
     item("queued", "020-e.md", "# E\n\n- held: waiting on review\n");
