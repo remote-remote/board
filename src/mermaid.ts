@@ -33,16 +33,20 @@ export async function mermaidError(source: string, firstLine: number): Promise<{
     const raw = e instanceof Error ? e.message : String(e);
     // Jison grammars put the offending token's start in `hash.loc`; their message names the line the lexer stopped on, which can be later.
     const loc = (e as { hash?: { loc?: { first_line?: number } } }).hash?.loc?.first_line;
-    const reported = loc ?? Number(/\bline (\d+)/.exec(raw)?.[1] ?? 1);
-    const message = raw
-      .split("\n")
+    // Only a parser error names a line. Other errors can quote the source, whose own text may read "line N".
+    const position = /^(Parse error on line|Parsing failed:|Lexical error on line)/.test(raw) ? /\berror on line (\d+)/g : undefined;
+    const reported = loc ?? Number(position?.exec(raw)?.[1] ?? 1);
+    const rawLines = raw.split("\n").map((l) => l.trim());
+    const caret = /^-*\^$/;
+    let message = rawLines
       // Jison quotes the source and points at it with a caret line; the board line replaces both.
-      .filter((l) => !/^\s*(\.\.\.|-*\^)/.test(l))
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .join(" ")
-      .replace(/^Parse error on line \d+/, `Parse error on line ${reported}`)
-      .replace(/\bline (\d+)/g, (_, n) => `line ${toBoard(Number(n))}`);
+      .filter((l, i) => l && !caret.test(l) && !caret.test(rawLines[i + 1] ?? ""))
+      .join(" ");
+    if (position) {
+      message = message
+        .replace(/^Parse error on line \d+/, `Parse error on line ${reported}`)
+        .replace(position, (_, n) => `error on line ${toBoard(Number(n))}`);
+    }
     return { line: toBoard(reported), message };
   }
 }

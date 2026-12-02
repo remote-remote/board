@@ -49,6 +49,14 @@ describe("mermaid syntax check", () => {
     expect(await check(`${fence}mermaid\n%% note\nflowchat TD\n  a --> b\n${fence}\n`)).toEqual([expect.stringMatching(/^3: Mermaid: No diagram type detected/)]);
   });
 
+  it("ignores a line number in the diagram's own text", async () => {
+    const unknown = await check(`# B\n\n${fence}mermaid\nflowchat TD\n  a[read line 3 of file] --> b\n  b --> c\n${fence}\n`);
+    expect(unknown).toEqual([expect.stringMatching(/^4: Mermaid: No diagram type detected.*read line 3 of file/)]);
+    const short = await check(`# B\n\n${fence}mermaid\ngraph TD\n  a[line 9]]\n${fence}\n`);
+    expect(short).toEqual([expect.stringMatching(/^5: Mermaid: Parse error on line 5: Expecting /)]);
+    expect(short[0]).not.toMatch(/line (9|11)\b/);
+  });
+
   // The check skips a TypeError as a browser-only failure, so it would also hide a DOMPurify the stub never reached.
   it("reaches the DOMPurify instance Mermaid sanitizes with", async () => {
     await mermaidError("flowchart TD\n  a --> b", 1);
