@@ -153,6 +153,17 @@ describe("answer loop", () => {
     }
   });
 
+  it("passes an html block through the view with no answer state", () => {
+    const board = join(dir, "board.md");
+    writeFileSync(board, `${fence}html title=Mockup\n<p>Hi</p>\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);
+    registerBoard(board, "s1", dir);
+    const [bd] = buildView().sessions[0].boards;
+    expect(bd.issues).toEqual([]);
+    expect(bd.segments[0]).toMatchObject({ kind: "block", block: { type: "html", title: "Mockup", html: "<p>Hi</p>" } });
+    expect(bd.segments[0]).not.toHaveProperty("state");
+    expect(bd.counts.open).toBe(1);
+  });
+
   it("marks a session ended", () => {
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}question id=q\nquestion: Why?\n${fence}\n`);
