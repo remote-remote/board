@@ -4,6 +4,7 @@ import { basename, dirname } from "node:path";
 import { marked } from "marked";
 import { isAnswerType, parseBoard, type Block, type Issue } from "./blocks.ts";
 import { resolvePointer, type Resolved } from "./pointers.ts";
+import { readTimeline, type TimelineResult } from "./timeline.ts";
 import {
   listBoards,
   pidAlive,
@@ -25,6 +26,8 @@ export type ViewSegment =
       kind: "block";
       block: Block;
       pointer?: Resolved;
+      /** A timeline block's items, read from its directory on every build, which keeps the page live. */
+      timeline?: TimelineResult;
       state?: BlockState;
       queued?: Queued;
       /** The latest sent answer, kept when the block changed since so the page can show it. */
@@ -75,6 +78,7 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     if (seg.kind === "prose") return { kind: "prose", html: marked.parse(seg.text, { async: false }) };
     const block = seg.block;
     const pointer = "pointer" in block ? resolvePointer(block.pointer, dirname(entry.file)) : undefined;
+    if (block.type === "timeline") return { kind: "block", block, timeline: readTimeline(block.path, dirname(entry.file)) };
     if (!isAnswerType(block.type) || !block.id) return { kind: "block", block, pointer };
 
     const hash = viewHash(block, pointer);
