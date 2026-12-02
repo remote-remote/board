@@ -605,6 +605,13 @@ function connect() {
     conn.title = on ? "Live" : "Disconnected";
   };
   es.onopen = () => up(true);
+  // The stream names the server's code version first. A reconnect to a server with another version means new code
+  // shipped, and this page still runs the old code.
+  let loaded;
+  es.addEventListener("version", (m) => {
+    loaded ??= m.data;
+    if (m.data !== loaded) location.reload();
+  });
   es.onmessage = (m) => {
     view = JSON.parse(m.data);
     render();

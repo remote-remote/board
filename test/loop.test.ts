@@ -7,6 +7,7 @@ import { checkFile } from "../src/check.ts";
 import { buildView, type ViewSegment } from "../src/model.ts";
 import type { AddressInfo } from "node:net";
 import { serve } from "../src/server.ts";
+import { codeVersion } from "../src/version.ts";
 import { ack, dismissBoard, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
 
 const fence = "```";
@@ -190,6 +191,42 @@ describe("answer loop", () => {
       for (const missing of ["/favicon.ico", "/nope.css", "/..%2Fpackage.json", "/%2e%2e/package.json"])
         expect((await fetch(base + missing)).status, missing).toBe(404);
     } finally {
+      server.close();
+    }
+  });
+
+  it("makes the browser revalidate every static file, and answers a matching etag with 304", async () => {
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      for (const path of ["/", "/app.js", "/style.css", "/vendor/mermaid.min.js", "/vendor/fonts.css", "/vendor/fonts/inter-latin-wght-normal.woff2"]) {
+        const res = await fetch(base + path);
+        expect(res.headers.get("cache-control"), path).toBe("no-cache");
+        const tag = res.headers.get("etag");
+        expect(tag, path).toBeTruthy();
+        const again = await fetch(base + path, { headers: { "if-none-match": tag! } });
+        expect(again.status, path).toBe(304);
+        expect(again.headers.get("cache-control"), path).toBe("no-cache");
+      }
+    } finally {
+      server.close();
+    }
+  });
+
+  it("names the server's code version first on the event stream, so a page can tell it reconnected to new code", async () => {
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const ac = new AbortController();
+    try {
+      const res = await fetch(base + "/api/events", { signal: ac.signal });
+      const reader = res.body!.getReader();
+      let text = "";
+      while (!text.includes("\n\n")) text += new TextDecoder().decode((await reader.read()).value);
+      expect(text.split("\n\n")[0]).toBe(`event: version\ndata: ${codeVersion()}`);
+    } finally {
+      ac.abort();
       server.close();
     }
   });
