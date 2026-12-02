@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseBoard, scan } from "../src/blocks.ts";
+import { readFileSync } from "node:fs";
+import { BLOCK_FIELDS, COMMON_FIELDS, parseBoard, scan } from "../src/blocks.ts";
 
 const fence = "```";
 
@@ -90,7 +91,7 @@ ${fence}
     expect(messages).toEqual([
       expect.stringMatching(/^1: .*needs an id/),
       expect.stringMatching(/^10: duplicate id `x`, first used on line 7/),
-      expect.stringMatching(/^13: unknown field `itmes`/),
+      expect.stringMatching(/^15: unknown field `itmes`/),
       expect.stringMatching(/^13: `checklist` needs `items`/),
     ]);
   });
@@ -177,6 +178,65 @@ ${fence}
     expect(hash(`${fence}question id=q\nquestion: Q\n${fence}`)).toBe("a06749e50e71");
     expect(hash(`${fence}decision id=d\nquestion: Q\noptions:\n  - a: A | recommended\n  - b: B\n${fence}`)).toBe("cbdc28460ee2");
     expect(hash(`${fence}checklist id=c\nquestion: Q\nitems:\n  - a: A\n${fence}`)).toBe("619c508dc95b");
+  });
+});
+
+describe("field table", () => {
+  const lines = (src: string) => parseBoard(src).issues.map((i) => `${i.line}: ${i.message}`);
+
+  it("reports an unknown field on its own line, with the fields the type allows", () => {
+    expect(lines(`${fence}question id=q\nquestion: Q\n\nplaceholdr: Name\n${fence}`)).toEqual([
+      "4: unknown field `placeholdr` in `question`; allowed: question, placeholder, evidence, replies",
+    ]);
+  });
+
+  it("refuses a list where a field takes one line of text", () => {
+    expect(lines(`${fence}question id=q\nquestion:\n  - a\n  - b\n${fence}`)).toEqual(["2: `question` takes one line of text, not a list"]);
+    expect(lines(`${fence}timeline path=.\ntitle:\n  - x\n${fence}`)).toEqual(["2: `title` takes one line of text, not a list"]);
+  });
+
+  it("refuses text where a field takes a list of options", () => {
+    expect(lines(`${fence}decision id=d\nquestion: Q\noptions: a, b\n${fence}`)).toEqual(["3: `options` must be a list of `- key: Label` lines"]);
+    expect(lines(`${fence}checklist id=c items=a\nquestion: Q\n${fence}`)).toEqual(["1: `items` must be a list of `- key: Label` lines"]);
+  });
+
+  it("refuses a field set both on the fence line and in the body", () => {
+    expect(lines(`${fence}timeline path=. title=W\ntitle: Work\n${fence}`)).toEqual(["2: `title` is already set on the fence line; set it once"]);
+  });
+
+  it("accepts text or a list for paths and replies, as before", () => {
+    expect(lines(`${fence}diff paths="src/ test/"\n${fence}`)).toEqual([]);
+    expect(lines(`${fence}diff\npaths:\n  - src/\nreplies: Done\n${fence}`)).toEqual([]);
+  });
+
+  // The skill is the only documentation agents read, so a field it does not mention is a field no agent writes.
+  it("has every field documented in the skill's section for its type", () => {
+    const skill = readFileSync(new URL("../skills/board/SKILL.md", import.meta.url), "utf8");
+    const section = (heading: string) => {
+      const start = skill.indexOf(`\n## ${heading}\n`);
+      expect(start, heading).toBeGreaterThan(-1);
+      const end = skill.indexOf("\n## ", start + 1);
+      return skill.slice(start, end < 0 ? undefined : end);
+    };
+    const sections: Record<string, string> = {
+      decision: "Answer blocks",
+      checklist: "Answer blocks",
+      question: "Answer blocks",
+      approve: "Answer blocks",
+      diff: "Pointer blocks",
+      file: "Pointer blocks",
+      log: "Pointer blocks",
+      timeline: "Timelines",
+      mermaid: "Diagrams",
+      html: "Mockups",
+      evidence: "Evidence",
+    };
+    const documented = (text: string, field: string) => text.includes(`${field}:`) || text.includes(`${field}=`);
+    for (const [type, spec] of Object.entries(BLOCK_FIELDS)) {
+      const text = section(sections[type]);
+      for (const field of Object.keys(spec.fields)) expect(documented(text, field), `${type}.${field}`).toBe(true);
+    }
+    for (const field of Object.keys(COMMON_FIELDS)) expect(documented(skill, field), field).toBe(true);
   });
 });
 

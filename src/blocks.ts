@@ -148,19 +148,55 @@ export function parseAttrs(info: string): { attrs: Record<string, string>; stray
 
 const ID_RE = /^[A-Za-z0-9][\w.-]*$/;
 
-const FIELDS: Record<BlockType, { required: string[]; optional: string[] }> = {
-  decision: { required: ["question", "options"], optional: ["evidence"] },
-  checklist: { required: ["question", "items"], optional: ["evidence"] },
-  question: { required: ["question"], optional: ["placeholder", "evidence"] },
-  approve: { required: ["question"], optional: ["file", "diff", "log", "repo", "evidence"] },
-  diff: { required: [], optional: ["range", "paths", "repo", "title"] },
-  file: { required: ["path"], optional: ["lines", "title"] },
-  log: { required: ["path"], optional: ["tail", "title"] },
-  evidence: { required: ["claim", "kind"], optional: ["source"] },
-  mermaid: { required: [], optional: ["title"] },
-  html: { required: [], optional: ["title"] },
-  timeline: { required: ["path"], optional: ["title"] },
+/**
+ * How a field's value is written. `text` is one `key: value` line or a fence `key=value`.
+ * `options` is `- key: Label` lines. `words` is either, as `paths=a b` or `- a` lines.
+ */
+export type FieldKind = "text" | "options" | "words";
+export interface FieldSpec {
+  kind: FieldKind;
+  required?: boolean;
+}
+
+const text: FieldSpec = { kind: "text" };
+const requiredText: FieldSpec = { kind: "text", required: true };
+const options: FieldSpec = { kind: "options", required: true };
+const words: FieldSpec = { kind: "words" };
+
+/** Every block type's fields, besides `id`. `raw` types read their body as another language, so their fields come only from the fence line. */
+export const BLOCK_FIELDS: Record<BlockType, { raw?: true; fields: Record<string, FieldSpec> }> = {
+  decision: { fields: { question: requiredText, options, evidence: text } },
+  checklist: { fields: { question: requiredText, items: options, evidence: text } },
+  question: { fields: { question: requiredText, placeholder: text, evidence: text } },
+  approve: { fields: { question: requiredText, file: text, diff: text, log: text, repo: text, evidence: text } },
+  diff: { fields: { range: text, paths: words, repo: text, title: text } },
+  file: { fields: { path: requiredText, lines: text, title: text } },
+  log: { fields: { path: requiredText, tail: text, title: text } },
+  evidence: { fields: { claim: requiredText, kind: requiredText, source: text } },
+  mermaid: { raw: true, fields: { title: text } },
+  html: { raw: true, fields: { title: text } },
+  timeline: { fields: { path: requiredText, title: text } },
 };
+
+/** Fields every non-raw block takes. */
+export const COMMON_FIELDS: Record<string, FieldSpec> = { replies: words };
+
+/** Checks each field against the type's table: known name, right kind, and required ones present. */
+function checkFields(type: BlockType, fields: Record<string, unknown>, lineOf: (k: string) => number, at: At): void {
+  const spec = BLOCK_FIELDS[type];
+  const all: Record<string, FieldSpec> = spec.raw ? spec.fields : { ...spec.fields, ...COMMON_FIELDS };
+  for (const [k, v] of Object.entries(fields)) {
+    const field = all[k];
+    if (!field) {
+      const where = spec.raw ? "allowed on the fence line: id, " : "allowed: ";
+      at(`unknown field \`${k}\` in \`${type}\`; ${where}${Object.keys(all).join(", ")}`, lineOf(k));
+    } else if (field.kind === "text" && Array.isArray(v)) at(`\`${k}\` takes one line of text, not a list`, lineOf(k));
+    else if (field.kind === "options" && v !== "" && !Array.isArray(v)) at(`\`${k}\` must be a list of \`- key: Label\` lines`, lineOf(k));
+  }
+  for (const [k, field] of Object.entries(spec.fields)) {
+    if (field.required && (fields[k] === undefined || fields[k] === null || fields[k] === "")) at(`\`${type}\` needs \`${k}\``);
+  }
+}
 
 export function parseBoard(src: string): ParsedBoard {
   const issues: Issue[] = [];
@@ -201,20 +237,18 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
   if (id !== undefined && !ID_RE.test(id)) at(`id \`${id}\` may use only letters, digits, ".", "_" and "-"`);
 
   const { id: _id, ...attrFields } = raw.attrs;
-  if (raw.type === "mermaid" || raw.type === "html") return parseRaw(raw, id, attrFields, issues, at);
-  const fields: Record<string, unknown> = { ...attrFields, ...parseBody(raw.body, raw.line + 1, at) };
+  if (BLOCK_FIELDS[raw.type].raw) {
+    checkFields(raw.type, attrFields, () => raw.line, at);
+    return parseRaw(raw, id, attrFields, issues, at);
+  }
+  const bodyLines: Record<string, number> = {};
+  const body = parseBody(raw.body, raw.line + 1, at, bodyLines);
+  for (const k of Object.keys(body)) if (k in attrFields) at(`\`${k}\` is already set on the fence line; set it once`, bodyLines[k]);
+  const fields: Record<string, unknown> = { ...attrFields, ...body };
+  checkFields(raw.type, fields, (k) => bodyLines[k] ?? raw.line, at);
+  if (issues.length) return { issues };
   const replies = fields.replies === undefined ? [] : toStringList(fields.replies, "replies", at);
   delete fields.replies;
-
-  const spec = FIELDS[raw.type];
-  const allowed = new Set([...spec.required, ...spec.optional]);
-  for (const k of Object.keys(fields)) {
-    if (!allowed.has(k)) at(`unknown field \`${k}\` in \`${raw.type}\`; allowed: ${[...allowed, "replies"].join(", ")}`);
-  }
-  for (const k of spec.required) {
-    if (fields[k] === undefined || fields[k] === null || fields[k] === "") at(`\`${raw.type}\` needs \`${k}\``);
-  }
-  if (issues.length) return { issues };
 
   const str = (k: string) => (fields[k] === undefined ? undefined : String(fields[k]));
   const evidence = () => (fields.evidence === undefined ? undefined : parseEvidence(fields.evidence, at));
@@ -288,7 +322,6 @@ type At = (message: string, line?: number) => void;
 
 /** A `mermaid` or `html` body is written for another parser, so it skips `parseBody`; fields come only from the fence line. */
 function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, string>, issues: Issue[], at: At): { block?: Block; issues: Issue[] } {
-  for (const k of Object.keys(fields)) if (k !== "title") at(`unknown field \`${k}\` in \`${raw.type}\`; allowed on the fence line: id, title`);
   const body = raw.body.replace(/^(\s*\n)+/, "").trimEnd();
   if (!body) at(raw.type === "mermaid" ? "`mermaid` needs diagram source between the fences" : "`html` needs markup between the fences");
   if (raw.type === "html") {
@@ -310,8 +343,9 @@ const ITEM_LINE = /^\s*-(?:\s+(.*))?$/;
 /**
  * Reads a block body: `key: value` lines, and `key:` followed by `- item` lines.
  * Everything after `key: ` is the value, so colons, `#`, and brackets in prose stay literal.
+ * Fills `lines` with the line each field starts on.
  */
-export function parseBody(body: string, firstLine: number, at: At): Record<string, string | string[]> {
+export function parseBody(body: string, firstLine: number, at: At, lines: Record<string, number> = {}): Record<string, string | string[]> {
   const fields: Record<string, string | string[]> = {};
   let list: string[] | undefined;
   body.split("\n").forEach((text, i) => {
@@ -331,6 +365,7 @@ export function parseBody(body: string, firstLine: number, at: At): Record<strin
     }
     const [, key, value = ""] = field;
     if (key in fields) at(`duplicate field \`${key}\``, line);
+    else lines[key] = line;
     if (value.trim() === "") fields[key] = list = [];
     else fields[key] = unquote(value.trim());
   });
