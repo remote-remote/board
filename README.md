@@ -10,10 +10,10 @@ bin/board ack <id>...
 pnpm test && pnpm typecheck
 ```
 
-- `src/blocks.ts` scans markdown for known fences and parses each block body as `key: value` and `- item` lines.
+- `src/blocks.ts` scans markdown for known fences and parses each block body as `key: value` and `- item` lines, except a `mermaid` body, which stays raw source.
 - `src/check.ts` adds pointer checks. `board ask` refuses a board with any issue.
 - `src/model.ts` builds the page's view: each answer block's state is derived from the queue, the answers file, the acks, and the block's hash.
 - `src/server.ts` polls every 500 ms, pushes the whole view over SSE when it changes, and takes queue, send, and dismiss requests.
-- `web/` is the fixed renderer.
+- `web/` is the fixed renderer. It draws `mermaid` blocks with the Mermaid browser build, which the server serves from `node_modules` at `/vendor/mermaid.min.js`, and loads it only when a board has a diagram.
 
 State lives in `${XDG_STATE_HOME:-~/.local/state}/board` (`BOARD_HOME` overrides it). The session is `--session`, `BOARD_SESSION`, or `CLAUDE_CODE_SESSION_ID`. A session counts as ended after `board end`, or when the `CLAUDE_PID` recorded at `ask` time is no longer running.
