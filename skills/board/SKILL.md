@@ -28,6 +28,8 @@ options:
 
 An option is `- key: Label | recommended | note`. Only ` | ` with spaces splits.
 
+The user sends one option key, or skips the decision, which `board wait` prints as `(no answer)`. A skip means the user will not pick now: read the note if there is one, and do not act as if they picked an option. Leave the decision out of the work, or ask again later with options that fit.
+
 A block body is `key: value` lines, and `key:` followed by `- item` lines. Everything after `key: ` is the value, on one line, so colons, `#`, and brackets need no quotes.
 
 - `checklist`: `question:` and `items:`, written like options. The user sends the set of keys they checked. Items marked `recommended` start checked.
