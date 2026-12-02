@@ -210,30 +210,14 @@ describe("field table", () => {
   });
 
   // The skill is the only documentation agents read, so a field it does not mention is a field no agent writes.
-  it("has every field documented in the skill's section for its type", () => {
+  it("has every field documented in its own type's entry in the skill", () => {
     const skill = readFileSync(new URL("../skills/board/SKILL.md", import.meta.url), "utf8");
-    const section = (heading: string) => {
-      const start = skill.indexOf(`\n## ${heading}\n`);
-      expect(start, heading).toBeGreaterThan(-1);
-      const end = skill.indexOf("\n## ", start + 1);
-      return skill.slice(start, end < 0 ? undefined : end);
-    };
-    const sections: Record<string, string> = {
-      decision: "Answer blocks",
-      checklist: "Answer blocks",
-      question: "Answer blocks",
-      approve: "Answer blocks",
-      diff: "Pointer blocks",
-      file: "Pointer blocks",
-      log: "Pointer blocks",
-      timeline: "Timelines",
-      mermaid: "Diagrams",
-      html: "Mockups",
-      evidence: "Evidence",
-    };
+    const entries = new Map<string, string>();
+    for (const m of skill.matchAll(/^### `(\w+)`\n([\s\S]*?)(?=^#|$(?![\s\S]))/gm)) entries.set(m[1], m[2]);
+    expect([...entries.keys()].sort()).toEqual(Object.keys(BLOCK_FIELDS).sort());
     const documented = (text: string, field: string) => text.includes(`${field}:`) || text.includes(`${field}=`);
     for (const [type, spec] of Object.entries(BLOCK_FIELDS)) {
-      const text = section(sections[type]);
+      const text = entries.get(type) ?? "";
       for (const field of Object.keys(spec.fields)) expect(documented(text, field), `${type}.${field}`).toBe(true);
     }
     for (const field of Object.keys(COMMON_FIELDS)) expect(documented(skill, field), field).toBe(true);

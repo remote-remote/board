@@ -11,9 +11,13 @@ Then run `board wait` as a background command. It exits when the user sends answ
 
 To update the board, edit the file. The page updates live. If you change a block the user already answered, it reopens for them. To reply to an answer, add `replies:` to the block, which does not reopen it.
 
+A block body is `key: value` lines, and `key:` followed by `- item` lines. Everything after `key: ` is the value, on one line, so colons, `#`, and brackets need no quotes. Any field can go on the fence line instead, as `key=value`, quoted when it has spaces. Set each field once. Paths resolve from the board file's directory.
+
 ## Answer blocks
 
-Each needs `id=`, unique in the file. Each also takes an optional `evidence:` and the user may attach a note.
+Each needs `id=`, unique in the file. The user may attach a note to any answer.
+
+### `decision`
 
 ````
 ```decision id=slot-rem-255
@@ -26,39 +30,61 @@ options:
 ```
 ````
 
-An option is `- key: Label | recommended | note`. Only ` | ` with spaces splits.
+`evidence:` is optional. An option is `- key: Label | recommended | note`. Only ` | ` with spaces splits.
 
 The user sends one option key, or skips the decision, which `board wait` prints as `(no answer)`. A skip means the user will not pick now: read the note if there is one, and do not act as if they picked an option. Leave the decision out of the work, or ask again later with options that fit.
 
-A block body is `key: value` lines, and `key:` followed by `- item` lines. Everything after `key: ` is the value, on one line, so colons, `#`, and brackets need no quotes.
+### `checklist`
 
-- `checklist`: `question:` and `items:`, written like options. The user sends the set of keys they checked. Items marked `recommended` start checked.
-- `question`: `question:`, optional `placeholder:`. The user sends free text, or skips it, which `board wait` prints as `(no answer)`.
-- `approve`: `question:` and one pointer: `file: path:10-40`, `diff: main...HEAD`, or `log: path`. Add `repo:` with a `diff:` when the board is outside the repository. The user sends `yes`, `no`, or `change` with a note.
+`question:`, `items:` written like options, optional `evidence:`. The user sends the set of keys they checked. Items marked `recommended` start checked.
+
+### `question`
+
+`question:`, optional `placeholder:` and `evidence:`. The user sends free text, or skips it, which `board wait` prints as `(no answer)`.
+
+### `approve`
+
+`question:`, optional `evidence:`, and one pointer: `file: path:10-40`, `diff: main...HEAD`, or `log: path`. Add `repo:` with a `diff:` when the board is outside the repository. The user sends `yes`, `no`, or `change` with a note.
 
 ## Pointer blocks
 
-The renderer reads the content, so write one line. Paths resolve from the board file's directory. Fields can go on the fence line.
+The renderer reads the content, so write one line.
+
+### `diff`
 
 ````
 ```diff range=main...HEAD paths=src/
 ```
+````
+
+Without `range=` it shows the working tree. `paths=` limits it. Add `repo=<path>` when the board is outside the repository. Optional `title=`.
+
+### `file`
+
+````
 ```file path=src/server.ts lines=40-80
 ```
+````
+
+Optional `lines=` and `title=`.
+
+### `log`
+
+````
 ```log path=../state/logs/run.md tail=30
 ```
 ````
 
-`diff` without `range` shows the working tree. Add `repo=<path>` when the board is outside the repository. Each takes an optional `title:`.
+Optional `tail=` and `title=`.
 
-## Timelines
+### `timeline`
 
 ````
 ```timeline path=../state/work title="Work"
 ```
 ````
 
-One line draws a rail of closed work, then what is active, then the queue, read from a directory. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `path` resolves from the board file's directory, and `board ask` refuses one that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
+Draws a rail of closed work, then what is active, then the queue, read from a directory. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `board ask` refuses a `path` that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
 
 The directory holds `done/`, `cancelled/`, `active/`, and `queued/`, with one `<id>.md` file per item. A queued file is `<NNN>-<id>.md`, and the number sets its place. A file is `# <title>`, then `- key: value` header lines, then a free-form note, which shows when the user opens the row. Board reads these headers and ignores the rest:
 
@@ -69,7 +95,11 @@ The directory holds `done/`, `cancelled/`, `active/`, and `queued/`, with one `<
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
 
-## Diagrams
+## Display blocks
+
+They have no answer and need no `id`. Ask about one in an answer block next to it.
+
+### `mermaid`
 
 ````
 ```mermaid title="Answer loop"
@@ -78,11 +108,11 @@ flowchart LR
 ```
 ````
 
-The body is Mermaid source, written as Mermaid expects, not as `key: value` lines. The fence line takes an optional `title=`. A diagram has no answer and needs no `id`.
+The body is Mermaid source, written as Mermaid expects, not as `key: value` lines. The fence line takes an optional `title=`.
 
 Draw one when the point is a shape the reader would otherwise rebuild from prose: a flow with branches, a sequence between parties, dependencies, or states. Keep it to the nodes the decision turns on. Do not draw a list, a single step, or a diagram that repeats the prose next to it. `board ask` does not check Mermaid syntax, and a parse error shows the user an error box in place of the diagram. Stick to diagram types you write reliably, such as `flowchart`, `sequenceDiagram`, and `stateDiagram-v2`, and quote node labels that contain brackets or parentheses.
 
-## Mockups
+### `html`
 
 ````
 ```html title="Settings card, after"
@@ -91,13 +121,13 @@ Draw one when the point is a shape the reader would otherwise rebuild from prose
 ```
 ````
 
-The body is raw HTML, rendered in a sandboxed frame sized to its content. The fence line takes an optional `title=`. It has no answer and needs no `id`. Ask about it in an answer block next to it.
+The body is raw HTML, rendered in a sandboxed frame sized to its content. The fence line takes an optional `title=`.
 
 Use one only when the decision turns on how something looks: a layout, a component state, or a before and after. Everything else has a block: options go in `decision`, a sequence in `mermaid`, code in `file` or `diff`, and prose in markdown. A mockup costs many more tokens than the blocks, so keep it to the part the decision is about, not a whole page.
 
 The frame loads nothing from the network, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)` (Inter), `var(--font-mono)` (JetBrains Mono), and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
 
-## Evidence
+### `evidence`
 
 ````
 ```evidence kind=measured source="pnpm test, 2026-11-30"
@@ -105,7 +135,7 @@ claim: All 16 tests pass.
 ```
 ````
 
-`kind` is one of `measured`, `cited`, `inferred`, or `guess`. On an answer block, write it inline as `evidence: <kind>, <source>`.
+`kind=` is one of `measured`, `cited`, `inferred`, or `guess`, and `source=` is optional. On an answer block, write it inline as `evidence: <kind>, <source>`.
 
 ## Other commands
 
