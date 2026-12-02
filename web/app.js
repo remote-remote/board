@@ -172,9 +172,103 @@ function answerBlock(boardId, seg, ended) {
   </section>`;
 }
 
+// Diagrams are drawn after each render. Every SSE push rebuilds the page, so drawn SVGs are
+// cached by theme and source and put back synchronously, which keeps them from flickering.
+const drawn = new Map();
+let mermaidReady;
+let mermaidTheme;
+let drawing = Promise.resolve();
+let diagramSeq = 0;
+
+const diagramKey = (source) => `${document.documentElement.dataset.theme}\n${source}`;
+
+function diagramView(b) {
+  const hit = drawn.get(diagramKey(b.source));
+  const body = !hit
+    ? `<div class="diagram-wait muted">Drawing diagram…</div>`
+    : hit.svg
+      ? `<div class="diagram-svg">${hit.svg}</div>`
+      : `<div class="ptr-err">Cannot draw this diagram.<pre>${esc(hit.error)}</pre></div><pre class="diagram-src">${esc(b.source)}</pre>`;
+  return `<figure class="block diagram" ${hit ? "" : `data-diagram="${esc(b.source)}"`}>
+    ${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${body}${replies(b)}</figure>`;
+}
+
+function loadMermaid() {
+  mermaidReady ??= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "/vendor/mermaid.min.js";
+    s.onload = () => resolve(window.mermaid);
+    s.onerror = () => reject(new Error("could not load the Mermaid renderer"));
+    document.head.append(s);
+  });
+  return mermaidReady;
+}
+
+/** Mermaid's base theme, coloured from the page's tokens so diagrams match either theme. */
+function themeMermaid(mermaid) {
+  const theme = document.documentElement.dataset.theme;
+  if (theme === mermaidTheme) return;
+  const css = getComputedStyle(document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: "strict",
+    suppressErrorRendering: true,
+    theme: "base",
+    themeVariables: {
+      darkMode: theme === "dark",
+      fontFamily: v("--font-sans"),
+      fontSize: "13px",
+      background: v("--surface"),
+      primaryColor: v("--surface-2"),
+      primaryTextColor: v("--ink"),
+      primaryBorderColor: v("--border-strong"),
+      secondaryColor: v("--primary-soft"),
+      tertiaryColor: v("--surface"),
+      lineColor: v("--ink-muted"),
+      edgeLabelBackground: v("--surface"),
+      textColor: v("--ink"),
+      noteBkgColor: v("--warning-soft"),
+      noteTextColor: v("--ink"),
+      noteBorderColor: v("--warning"),
+    },
+  });
+  mermaidTheme = theme;
+}
+
+/** Draws each diagram the cache lacks, one at a time, then renders again to show them. */
+function drawDiagrams() {
+  const sources = [...new Set([...root.querySelectorAll("[data-diagram]")].map((el) => el.dataset.diagram))];
+  if (!sources.length) return;
+  drawing = drawing.then(async () => {
+    let mermaid;
+    try {
+      mermaid = await loadMermaid();
+    } catch (e) {
+      for (const src of sources) drawn.set(diagramKey(src), { error: e.message });
+      return render();
+    }
+    themeMermaid(mermaid);
+    let added = false;
+    for (const src of sources) {
+      const key = diagramKey(src);
+      if (drawn.has(key)) continue;
+      try {
+        const { svg } = await mermaid.render(`diagram-${++diagramSeq}`, src);
+        drawn.set(key, { svg });
+      } catch (e) {
+        drawn.set(key, { error: String(e?.message ?? e) });
+      }
+      added = true;
+    }
+    if (added) render();
+  });
+}
+
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
   const key = `${boardId}/${b.id ?? "#" + i}`;
+  if (b.type === "mermaid") return diagramView(b);
   if (b.type === "evidence") {
     return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
   }
@@ -226,6 +320,7 @@ function render() {
     : `<p class="empty">Nothing waiting. Agents post here with <code>board ask board.md</code>.</p>`;
 
   for (const t of root.querySelectorAll("textarea")) autosize(t);
+  drawDiagrams();
   if (active) {
     const el = root.querySelector(`[data-focus="${CSS.escape(active)}"]`);
     if (el) {
@@ -353,6 +448,7 @@ const systemDark = matchMedia("(prefers-color-scheme: dark)");
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
   themeBtn.textContent = t === "dark" ? "Light theme" : "Dark theme";
+  render();
 }
 themeBtn.addEventListener("click", () => {
   const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
