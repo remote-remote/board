@@ -49,6 +49,24 @@ The renderer reads the content, so write one line. Paths resolve from the board 
 
 `diff` without `range` shows the working tree. Add `repo=<path>` when the board is outside the repository. Each takes an optional `title:`.
 
+## Timelines
+
+````
+```timeline path=../state/work title="Work"
+```
+````
+
+One line draws a rail of closed work, then what is active, then the queue, read from a directory. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `path` resolves from the board file's directory, and `board ask` refuses one that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
+
+The directory holds `done/`, `cancelled/`, `active/`, and `queued/`, with one `<id>.md` file per item. A queued file is `<NNN>-<id>.md`, and the number sets its place. A file is `# <title>`, then `- key: value` header lines, then a free-form note, which shows when the user opens the row. Board reads these headers and ignores the rest:
+
+- `done:` and `cancelled:` are the close dates, `YYYY-MM-DD HH:MM`. Closed items come first, in the order they closed, and only the latest five show until the user unfolds the rest. `started:` orders active items.
+- `result:` or `reason:` shows next to the title.
+- `owner: user` tags the row "you". Otherwise `repo:` tags it.
+- `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
+
+Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
+
 ## Diagrams
 
 ````

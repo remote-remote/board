@@ -54,7 +54,9 @@ export function readTimeline(path: string, baseDir: string): TimelineResult {
     const by = Object.fromEntries(TIMELINE_STATES.map((s) => [s, readState(dir, s)])) as Record<TimelineState, Read[]>;
     const closeDate = (r: Read) => r.fields.done ?? r.fields.cancelled ?? "";
     const closed = [...by.done, ...by.cancelled].sort((a, b) => closeDate(a).localeCompare(closeDate(b)));
-    const active = by.active.sort((a, b) => (a.fields.started ?? "").localeCompare(b.fields.started ?? ""));
+    // An active item with no start date has not told us when it began, so it goes after the dated ones.
+    const started = (r: Read) => r.fields.started ?? "\uffff";
+    const active = by.active.sort((a, b) => started(a).localeCompare(started(b)));
     const queued = by.queued.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
     return { ok: true, items: [...closed, ...active, ...queued].map(toItem) };
   } catch (e) {

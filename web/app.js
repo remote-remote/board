@@ -357,9 +357,41 @@ addEventListener("message", (e) => {
   }
 });
 
+// A timeline shows the latest closed items; older ones fold behind a toggle so the rail stays short.
+const TIMELINE_RECENT = 5;
+
+function timelineRow(key, it) {
+  const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
+  const k = `${key}/${it.state}/${it.id}`;
+  return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${openDetails.has(k) ? "open" : ""}>
+    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span><span class="tl-title">${esc(it.title)}</span>${it.tag ? `<span class="tl-tag ${it.tag === "you" ? "you" : ""}">${esc(it.tag)}</span>` : ""}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
+    <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${paras}</div></details>`;
+}
+
+function timelineView(boardId, seg) {
+  const b = seg.block;
+  const t = seg.timeline;
+  const key = `${boardId}/${b.id ?? b.path}`;
+  const head = b.title ? `<figcaption>${esc(b.title)}</figcaption>` : "";
+  if (!t?.ok) return `<figure class="block timeline">${head}<div class="ptr-err">Cannot show the timeline: ${esc(t?.error ?? "not read")}</div>${replies(b)}</figure>`;
+  const closed = t.items.filter((it) => it.state === "done" || it.state === "cancelled").length;
+  const fold = Math.max(0, closed - TIMELINE_RECENT);
+  const ek = `${key}/earlier`;
+  const earlier = fold
+    ? `<details class="tl-earlier" data-details="${esc(ek)}" ${openDetails.has(ek) ? "open" : ""}><summary><span class="tl-dot"></span>${fold} earlier</summary>${t.items
+        .slice(0, fold)
+        .map((it) => timelineRow(key, it))
+        .join("")}</details>`
+    : "";
+  const rows = t.items.slice(fold).map((it) => timelineRow(key, it)).join("");
+  const body = t.items.length ? `<div class="tl-rail">${earlier}${rows}</div>` : `<p class="muted">No items yet.</p>`;
+  return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
+}
+
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
   const key = `${boardId}/${b.id ?? "#" + i}`;
+  if (b.type === "timeline") return timelineView(boardId, seg);
   if (b.type === "mermaid") return diagramView(b);
   if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, b);
   if (b.type === "evidence") {

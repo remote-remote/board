@@ -176,3 +176,35 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 /* html mockups, each in a sandboxed frame */
 .mockup-frame iframe { display: block; width: 100%; border: 0; background: transparent; }
 .diagram .ptr-err pre { margin: var(--space-2) 0 0; font-size: 12px; line-height: 18px; white-space: pre-wrap; }
+
+/* Timeline: closed work, then active, then the queue. Only active items get colour, so finished work never looks live. */
+.timeline figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
+.tl-rail { position: relative; padding-left: 28px; }
+.tl-rail::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--border); }
+.tl-row, .tl-earlier { position: relative; margin: 2px 0; }
+.tl-row > summary, .tl-earlier > summary { position: relative; display: block; padding: 6px 10px; border-radius: var(--radius-md); cursor: pointer; list-style: none; }
+.tl-row > summary::-webkit-details-marker, .tl-earlier > summary::-webkit-details-marker { display: none; }
+.tl-row > summary:hover, .tl-earlier > summary:hover { background: var(--surface-2); }
+.tl-dot { position: absolute; left: -25px; top: 11px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--surface); }
+.tl-done .tl-dot, .tl-cancelled .tl-dot { background: var(--surface-2); border-color: var(--border-strong); }
+.tl-done > summary .tl-dot::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; color: var(--ink-muted); }
+.tl-cancelled > summary { color: var(--ink-muted); }
+.tl-cancelled .tl-title { text-decoration: line-through; }
+.tl-active > summary { font-weight: 600; }
+.tl-active .tl-dot { background: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+.tl-queued > summary { color: var(--ink-muted); }
+.tl-queued .tl-dot { background: var(--surface); border-color: var(--border-strong); }
+.tl-held > summary { font-weight: 400; }
+.tl-held .tl-dot { background: var(--warning-soft); border-color: var(--warning); box-shadow: none; }
+.tl-held .tl-dot::after { content: "❚❚"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 6px; line-height: 1; letter-spacing: -1px; color: var(--warning); }
+.tl-held .tl-when { color: var(--warning); }
+.tl-held .tl-extra { color: var(--ink); background: var(--warning-soft); padding: 1px 6px; border-radius: var(--radius-sm); }
+.tl-earlier > summary { color: var(--ink-muted); font-size: 13px; }
+.tl-earlier > summary .tl-dot { width: 8px; height: 8px; left: -23px; top: 13px; border: 0; background: var(--border-strong); }
+.tl-when { display: inline-block; min-width: 92px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
+.tl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 11px; line-height: 16px; font-weight: 400; }
+.tl-tag.you { background: var(--warning-soft); color: var(--ink); }
+.tl-extra { margin-left: 8px; color: var(--ink-muted); font-size: 12px; font-weight: 400; }
+.tl-note { margin: 2px 10px 6px 102px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.tl-note p { margin: var(--space-1) 0 0; white-space: pre-wrap; }
+@media (max-width: 640px) { .tl-when { min-width: 0; margin-right: var(--space-2); } .tl-note { margin-left: 10px; } }
