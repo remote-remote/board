@@ -248,11 +248,11 @@ function drawDiagrams() {
       for (const src of sources) drawn.set(diagramKey(src), { error: e.message });
       return render();
     }
-    themeMermaid(mermaid);
     let added = false;
     for (const src of sources) {
       const key = diagramKey(src);
       if (drawn.has(key)) continue;
+      themeMermaid(mermaid);
       try {
         const { svg } = await mermaid.render(`diagram-${++diagramSeq}`, src);
         drawn.set(key, { svg });
