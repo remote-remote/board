@@ -72,7 +72,7 @@ export type Block = Base &
     | { type: "diff" | "file" | "log"; title?: string; pointer: PointerSpec }
     | { type: "evidence"; claim: string; evidence: Evidence }
     | { type: "mermaid"; title?: string; source: string; /** 1-based line of the source's first line. */ sourceLine: number }
-    | { type: "html"; title?: string; html: string }
+    | { type: "html"; title?: string; html: string; /** A file to read the markup from, in place of a body. The view fills `html` from it. */ path?: string }
     | { type: "timeline"; title?: string; path: string }
   );
 
@@ -174,7 +174,7 @@ export const BLOCK_FIELDS: Record<BlockType, { raw?: true; fields: Record<string
   log: { fields: { path: requiredText, tail: text, title: text } },
   evidence: { fields: { claim: requiredText, kind: requiredText, source: text } },
   mermaid: { raw: true, fields: { title: text } },
-  html: { raw: true, fields: { title: text } },
+  html: { raw: true, fields: { title: text, path: text } },
   timeline: { fields: { path: requiredText, title: text } },
 };
 
@@ -324,20 +324,28 @@ type At = (message: string, line?: number) => void;
 function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, string>, issues: Issue[], at: At): { block?: Block; issues: Issue[] } {
   const leading = /^(\s*\n)*/.exec(raw.body)![0];
   const body = raw.body.slice(leading.length).trimEnd();
-  if (!body) at(raw.type === "mermaid" ? "`mermaid` needs diagram source between the fences" : "`html` needs markup between the fences");
+  if (raw.type === "html" && fields.path !== undefined) {
+    if (body) at("`html` takes either markup between the fences or `path=`, not both");
+  } else if (!body) at(raw.type === "mermaid" ? "`mermaid` needs diagram source between the fences" : "`html` needs markup between the fences or a `path=` to a file");
   if (raw.type === "html") {
-    const load = NETWORK_LOAD.exec(body);
-    if (load) at(`\`html\` loads \`${load[0].trim()}\` from the network, which the page blocks; inline the CSS, scripts, and images (data: URLs)`);
+    const load = networkLoad(body);
+    if (load) at(`\`html\` ${load}`);
   }
   if (issues.length) return { issues };
   const hash = createHash("sha256").update(JSON.stringify([raw.type, fields, body])).digest("hex").slice(0, 12);
   const base = { id, line: raw.line, hash, replies: [], title: fields.title };
-  if (raw.type === "html") return { block: { ...base, type: "html", html: body }, issues };
+  if (raw.type === "html") return { block: { ...base, type: "html", html: body, path: fields.path }, issues };
   return { block: { ...base, type: "mermaid", source: body, sourceLine: raw.line + leading.split("\n").length }, issues };
 }
 
 /** A resource the browser would fetch: a src, srcset, poster, data, or href on a loading tag, a background attribute, a CSS url(), or an @import. A plain link is not a load. */
 const NETWORK_LOAD = /<(?:script|link|img|iframe|source|video|audio|embed|object|image|use|input)\b[^>]*?(?<![\w-])(?:src|srcset|href|data|poster)\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|<[a-z][\w-]*\b[^>]*?(?<![\w-])background\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|url\(\s*["']?(?:https?:)?\/\/[^\s"')]*|@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/[^\s"';)]*/i;
+
+/** Why `board ask` refuses this markup, or undefined when it loads nothing from the network. */
+export function networkLoad(html: string): string | undefined {
+  const load = NETWORK_LOAD.exec(html);
+  return load ? `loads \`${load[0].trim()}\` from the network, which the page blocks; inline the CSS, scripts, and images (data: URLs)` : undefined;
+}
 
 const FIELD_LINE = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
 const ITEM_LINE = /^\s*-(?:\s+(.*))?$/;

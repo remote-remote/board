@@ -123,9 +123,18 @@ Draw one when the point is a shape the reader would otherwise rebuild from prose
 
 The body is raw HTML, rendered in a sandboxed frame sized to its content. The fence line takes an optional `title=`.
 
+To keep a mockup in its own file, write `path=` on the fence line and leave the body empty:
+
+````
+```html path=mockups/settings.html title="Settings card, after"
+```
+````
+
+The path resolves from the board file's directory. The page re-reads the file whenever it changes and redraws the frame, so edit the file instead of rewriting the board. `board ask` refuses a `path` that does not exist, an empty file, and a block with both a body and `path=`.
+
 Use one only when the decision turns on how something looks: a layout, a component state, or a before and after. Everything else has a block: options go in `decision`, a sequence in `mermaid`, code in `file` or `diff`, and prose in markdown. A mockup costs many more tokens than the blocks, so keep it to the part the decision is about, not a whole page.
 
-The frame loads nothing from the network, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)` (Inter), `var(--font-mono)` (JetBrains Mono), and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
+The frame loads nothing from the network, whether the markup is in the body or the file, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)` (Inter), `var(--font-mono)` (JetBrains Mono), and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
 
 ### `evidence`
 

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { isAnswerType, parseBoard, type Block, type Issue } from "./blocks.ts";
-import { resolvePointer, type Resolved } from "./pointers.ts";
+import { readHtml, resolvePointer, type Resolved } from "./pointers.ts";
 import { renderProse } from "./prose.ts";
 import { readTimeline, type TimelineResult } from "./timeline.ts";
 import {
@@ -28,6 +28,8 @@ export type ViewSegment =
       pointer?: Resolved;
       /** A timeline block's items, read from its directory on every build, which keeps the page live. */
       timeline?: TimelineResult;
+      /** Why an html block's `path=` file could not be read. */
+      error?: string;
       state?: BlockState;
       queued?: Queued;
       /** The latest sent answer, kept when the block changed since so the page can show it. */
@@ -79,6 +81,14 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     const block = seg.block;
     const pointer = "pointer" in block ? resolvePointer(block.pointer, dirname(entry.file)) : undefined;
     if (block.type === "timeline") return { kind: "block", block, timeline: readTimeline(block.path, dirname(entry.file)) };
+    if (block.type === "html" && block.path !== undefined) {
+      const r = readHtml(block.path, dirname(entry.file));
+      if (!r.ok) return { kind: "block", block, error: r.error };
+      // The hash keys the page's frame, so an edited file gets a new frame. No answer block reads it.
+      block.html = r.html;
+      block.hash = createHash("sha256").update(block.hash + r.html).digest("hex").slice(0, 12);
+      return { kind: "block", block };
+    }
     if (!isAnswerType(block.type) || !block.id) return { kind: "block", block, pointer };
 
     const hash = viewHash(block, pointer);

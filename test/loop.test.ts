@@ -47,6 +47,22 @@ describe("check", () => {
   });
 });
 
+describe("html path= check", () => {
+  it("refuses a missing, empty, or network-loading file and accepts a good one", async () => {
+    writeFileSync(join(dir, "ok.html"), "<p>ok</p>\n");
+    writeFileSync(join(dir, "empty.html"), "  \n");
+    writeFileSync(join(dir, "cdn.html"), '<script src="https://cdn.tailwindcss.com"></script>');
+    const board = join(dir, "board.md");
+    writeFileSync(board, ["ok", "nope", "empty", "cdn"].map((f) => `${fence}html path=${f}.html\n${fence}`).join("\n"));
+    const messages = (await checkFile(board)).issues.map((i) => `${i.line}: ${i.message}`);
+    expect(messages).toEqual([
+      expect.stringMatching(/^3: no such file: .*nope\.html/),
+      expect.stringMatching(/^5: .*empty\.html is empty/),
+      expect.stringMatching(/^7: .*cdn\.html loads `<script src="https:\/\/cdn\.tailwindcss\.com` from the network/),
+    ]);
+  });
+});
+
 describe("answer loop", () => {
   it("goes open → queued → sent → applied, and reopens when the block changes", () => {
     const board = join(dir, "board.md");
@@ -267,6 +283,27 @@ describe("answer loop", () => {
     expect(bd.segments[0]).toMatchObject({ kind: "block", block: { type: "html", title: "Mockup", html: "<p>Hi</p>" } });
     expect(bd.segments[0]).not.toHaveProperty("state");
     expect(bd.counts.open).toBe(1);
+  });
+
+  it("reads an html block's path= file on every view build, and a change to it reopens no answer", () => {
+    const board = join(dir, "board.md");
+    writeFileSync(join(dir, "card.html"), "<p>One</p>");
+    writeFileSync(board, `${fence}html path=card.html\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);
+    registerBoard(board, "s1", dir);
+    const html = () => buildView().sessions[0].boards[0].segments[0] as Extract<ViewSegment, { kind: "block" }>;
+    const first = html();
+    expect(first.block).toMatchObject({ type: "html", path: "card.html", html: "<p>One</p>" });
+    setQueued({ board: buildView().sessions[0].boards[0].id, block: "q", value: "yes", hash: blockSeg("q").block.hash, queuedAt: "" });
+    sendQueued(listBoards(), new Map());
+
+    writeFileSync(join(dir, "card.html"), "<p>Two</p>");
+    const second = html();
+    expect(second.block).toMatchObject({ html: "<p>Two</p>" });
+    expect(second.block.hash).not.toBe(first.block.hash);
+    expect(blockSeg("q").state).toBe("sent");
+
+    writeFileSync(board, `${fence}html path=gone.html\n${fence}\n`);
+    expect(html()).toMatchObject({ block: { html: "" }, error: expect.stringMatching(/no such file: .*gone\.html/) });
   });
 
   it("marks a session ended", () => {

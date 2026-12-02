@@ -282,4 +282,13 @@ describe("html", () => {
     const ok = parseBoard(`${fence}html\n<a href="https://example.com">a link</a><img src="data:image/png;base64,AA==" data-src="https://x.test/a.png"><script data-href="//x.test/a.js"></script>\n${fence}`);
     expect(ok.issues).toEqual([]);
   });
+
+  it("takes a path= in place of a body, but not both", () => {
+    const board = parseBoard(`${fence}html path=mockups/card.html title=Card\n${fence}`);
+    expect(board.issues).toEqual([]);
+    expect(board.segments[0]).toMatchObject({ kind: "block", block: { type: "html", path: "mockups/card.html", title: "Card", html: "" } });
+    const both = parseBoard(`${fence}html path=card.html\n<p>x</p>\n${fence}`).issues.map((i) => i.message);
+    expect(both).toEqual([expect.stringMatching(/either markup between the fences or `path=`, not both/)]);
+    expect(parseBoard(`${fence}html\n${fence}`).issues.map((i) => i.message)).toEqual([expect.stringMatching(/needs markup between the fences or a `path=`/)]);
+  });
 });
