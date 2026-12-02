@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { parse as parseYaml, YAMLParseError } from "yaml";
 
 export const ANSWER_TYPES = ["decision", "checklist", "question", "approve"] as const;
 export const POINTER_TYPES = ["diff", "file", "log"] as const;
@@ -195,20 +194,8 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
   if (isAnswerType(raw.type) && !id) at(`\`${raw.type}\` block needs an id: \`\`\`${raw.type} id=some-id`);
   if (id !== undefined && !ID_RE.test(id)) at(`id \`${id}\` may use only letters, digits, ".", "_" and "-"`);
 
-  let body: unknown = null;
-  try {
-    body = raw.body.trim() === "" ? null : parseYaml(raw.body);
-  } catch (e) {
-    const line = e instanceof YAMLParseError && e.linePos ? raw.line + e.linePos[0].line : raw.line;
-    at(`YAML: ${(e as Error).message.split("\n")[0]}`, line);
-    return { issues };
-  }
-  if (body !== null && (typeof body !== "object" || Array.isArray(body))) {
-    at("block body must be `key: value` lines");
-    return { issues };
-  }
   const { id: _id, ...attrFields } = raw.attrs;
-  const fields: Record<string, unknown> = { ...attrFields, ...(body as Record<string, unknown> | null) };
+  const fields: Record<string, unknown> = { ...attrFields, ...parseBody(raw.body, raw.line + 1, at) };
   const replies = fields.replies === undefined ? [] : toStringList(fields.replies, "replies", at);
   delete fields.replies;
 
@@ -289,6 +276,47 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
 
 type At = (message: string, line?: number) => void;
 
+const FIELD_LINE = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
+const ITEM_LINE = /^\s*-(?:\s+(.*))?$/;
+
+/**
+ * Reads a block body: `key: value` lines, and `key:` followed by `- item` lines.
+ * Everything after `key: ` is the value, so colons, `#`, and brackets in prose stay literal.
+ */
+export function parseBody(body: string, firstLine: number, at: At): Record<string, string | string[]> {
+  const fields: Record<string, string | string[]> = {};
+  let list: string[] | undefined;
+  body.split("\n").forEach((text, i) => {
+    const line = firstLine + i;
+    if (text.trim() === "") return;
+    const item = ITEM_LINE.exec(text);
+    if (item) {
+      if (list) list.push(unquote((item[1] ?? "").trim()));
+      else at("a `- item` line must follow a `key:` line with no value", line);
+      return;
+    }
+    list = undefined;
+    const field = FIELD_LINE.exec(text);
+    if (!field) {
+      at(`expected \`key: value\` or \`- item\`, got \`${text.trim()}\`; keep each value on one line`, line);
+      return;
+    }
+    const [, key, value = ""] = field;
+    if (key in fields) at(`duplicate field \`${key}\``, line);
+    if (value.trim() === "") fields[key] = list = [];
+    else fields[key] = unquote(value.trim());
+  });
+  for (const [k, v] of Object.entries(fields)) if (Array.isArray(v) && v.length === 0) fields[k] = "";
+  return fields;
+}
+
+/** Strips one pair of matching outer quotes, which boards written for the old YAML parser used. */
+function unquote(s: string): string {
+  const q = s[0];
+  if (s.length >= 2 && (q === '"' || q === "'") && s.at(-1) === q && !s.slice(1, -1).includes(q)) return s.slice(1, -1);
+  return s;
+}
+
 function toStringList(v: unknown, name: string, at: At, splitSpaces = false): string[] {
   if (typeof v === "string") return splitSpaces ? v.split(/\s+/).filter(Boolean) : [v];
   if (Array.isArray(v) && v.every((x) => typeof x === "string" || typeof x === "number")) return v.map(String);
@@ -308,15 +336,16 @@ export function parseOptions(v: unknown, name: string, at: At): Option[] | undef
   const out: Option[] = [];
   const keys = new Set<string>();
   for (const item of v) {
-    if (!item || typeof item !== "object" || Array.isArray(item) || Object.keys(item).length !== 1) {
-      at(`each of \`${name}\` must be \`- key: Label | recommended | note\`, got ${JSON.stringify(item)}`);
+    const m = typeof item === "string" ? /^([^\s:]+):(?:\s+(.*))?$/.exec(item) : null;
+    if (!m) {
+      at(`each of \`${name}\` must be \`- key: Label | recommended | note\`, got \`${String(item)}\``);
       continue;
     }
-    const [key, value] = Object.entries(item)[0];
+    const [, key, value] = m;
     if (!ID_RE.test(key)) at(`option key \`${key}\` may use only letters, digits, ".", "_" and "-"`);
     if (keys.has(key)) at(`duplicate option key \`${key}\``);
     keys.add(key);
-    const parts = value === null ? [key] : String(value).split(" | ").map((p) => p.trim());
+    const parts = value === undefined ? [key] : unquote(value.trim()).split(" | ").map((p) => p.trim());
     const label = parts.shift() || key;
     let recommended = false;
     const rest: string[] = [];

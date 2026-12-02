@@ -71,7 +71,9 @@ ${fence}
     const src = [
       `${fence}decision`,
       "question: Q",
-      "options: [{a: A}, {b: B}]",
+      "options:",
+      "  - a: A",
+      "  - b: B",
       fence,
       `${fence}question id=x`,
       "question: Q",
@@ -87,9 +89,9 @@ ${fence}
     const messages = parseBoard(src).issues.map((i) => `${i.line}: ${i.message}`);
     expect(messages).toEqual([
       expect.stringMatching(/^1: .*needs an id/),
-      expect.stringMatching(/^8: duplicate id `x`, first used on line 5/),
-      expect.stringMatching(/^11: unknown field `itmes`/),
-      expect.stringMatching(/^11: `checklist` needs `items`/),
+      expect.stringMatching(/^10: duplicate id `x`, first used on line 7/),
+      expect.stringMatching(/^13: unknown field `itmes`/),
+      expect.stringMatching(/^13: `checklist` needs `items`/),
     ]);
   });
 
@@ -103,11 +105,48 @@ ${fence}
     ]);
   });
 
-  it("points YAML errors at the file line", () => {
-    const { issues } = parseBoard(`intro\n\n${fence}question id=q\nquestion: [unclosed\n${fence}`);
-    expect(issues).toHaveLength(1);
-    expect(issues[0].message).toMatch(/^YAML/);
-    expect(issues[0].line).toBeGreaterThanOrEqual(4);
+  it("keeps colons, hashes, brackets, and quotes in values as written", () => {
+    const src = [
+      `${fence}decision id=d`,
+      "question: Ship it: yes or no? See #12 [draft]",
+      "evidence: cited, REM-1: the issue",
+      "options:",
+      "  - a: Use mode: fast | recommended | note: costs more",
+      "  - b: *really* 'b'",
+      fence,
+      `${fence}evidence kind=measured`,
+      "claim: Tests pass: all 16",
+      fence,
+    ].join("\n");
+    const board = parseBoard(src);
+    expect(board.issues).toEqual([]);
+    const [d, e] = board.segments;
+    expect(d.kind === "block" && d.block).toMatchObject({
+      question: "Ship it: yes or no? See #12 [draft]",
+      evidence: { kind: "cited", source: "REM-1: the issue" },
+      options: [
+        { key: "a", label: "Use mode: fast", recommended: true, note: "note: costs more" },
+        { key: "b", label: "*really* 'b'", recommended: false },
+      ],
+    });
+    expect(e.kind === "block" && e.block).toMatchObject({ claim: "Tests pass: all 16" });
+  });
+
+  it("strips one pair of outer quotes", () => {
+    const board = parseBoard(`${fence}decision id=d\nquestion: "Q: quoted"\noptions:\n  - a: 'A: quoted'\n  - b: 'x' or 'y'\n${fence}`);
+    const seg = board.segments[0];
+    expect(seg.kind === "block" && seg.block).toMatchObject({
+      question: "Q: quoted",
+      options: [{ label: "A: quoted" }, { label: "'x' or 'y'" }],
+    });
+  });
+
+  it("points body errors at the file line", () => {
+    const { issues } = parseBoard(`intro\n\n${fence}question id=q\nquestion: Q\n  continued\n- stray\n${fence}`);
+    expect(issues.map((i) => `${i.line}: ${i.message}`)).toEqual([
+      expect.stringMatching(/^5: expected `key: value`.*one line/),
+      expect.stringMatching(/^6: a `- item` line must follow/),
+    ]);
   });
 
   it("requires exactly one pointer on approve and parses file:range", () => {

@@ -10,7 +10,7 @@ bin/board ack <id>...
 pnpm test && pnpm typecheck
 ```
 
-- `src/blocks.ts` scans markdown for known fences and parses each block body as YAML.
+- `src/blocks.ts` scans markdown for known fences and parses each block body as `key: value` and `- item` lines.
 - `src/check.ts` adds pointer checks. `board ask` refuses a board with any issue.
 - `src/model.ts` builds the page's view: each answer block's state is derived from the queue, the answers file, the acks, and the block's hash.
 - `src/server.ts` polls every 500 ms, pushes the whole view over SSE when it changes, and takes queue, send, and dismiss requests.

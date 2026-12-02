@@ -11,9 +11,6 @@ importers:
       marked:
         specifier: ^18.3.0
         version: 18.3.0
-      yaml:
-        specifier: ^2.9.1
-        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: ^26.6.11
@@ -898,4 +895,5 @@ snapshots:
 
   why-is-node-running@3.2.1: {}
 
-  yaml@2.9.1: {}
+  yaml@2.9.1:
+    optional: true
