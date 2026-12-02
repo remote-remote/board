@@ -224,12 +224,18 @@ describe("html", () => {
       "<img alt=x src='http://example.com/a.png'>",
       "<div style=\"background: url('https://x.test/a.png')\"></div>",
       "<style>@import 'https://x.test/a.css';</style>",
+      '<img srcset="https://x.test/a.png 1x, https://x.test/b.png 2x">',
+      '<video poster="https://x.test/p.png"></video>',
+      '<svg><image href="https://x.test/a.svg"/></svg>',
+      '<svg><use xlink:href="https://x.test/icons.svg#a"/></svg>',
+      '<input type=image src="https://x.test/go.png">',
+      '<table background="https://x.test/bg.png"></table>',
     ];
     for (const html of loads) {
       const { issues } = parseBoard(`${fence}html\n${html}\n${fence}`);
       expect(issues.map((i) => i.message), html).toEqual([expect.stringMatching(/loads .* from the network/)]);
     }
-    const ok = parseBoard(`${fence}html\n<a href="https://example.com">a link</a><img src="data:image/png;base64,AA==">\n${fence}`);
+    const ok = parseBoard(`${fence}html\n<a href="https://example.com">a link</a><img src="data:image/png;base64,AA==" data-src="https://x.test/a.png"><script data-href="//x.test/a.js"></script>\n${fence}`);
     expect(ok.issues).toEqual([]);
   });
 });
