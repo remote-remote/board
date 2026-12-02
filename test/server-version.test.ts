@@ -1,0 +1,117 @@
+import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { codeVersion, ROOT } from "../src/version.ts";
+
+const CLI = join(import.meta.dirname, "../src/cli.ts");
+let dir: string;
+let port: number;
+let env: NodeJS.ProcessEnv;
+const children: ChildProcess[] = [];
+
+async function freePort(): Promise<number> {
+  const s = createServer();
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const { port } = s.address() as AddressInfo;
+  await new Promise((r) => s.close(r));
+  return port;
+}
+
+type Ping = { board: boolean; pid: number; version?: string; root?: string };
+
+async function ping(): Promise<Ping | undefined> {
+  try {
+    return (await (await fetch(`http://127.0.0.1:${port}/api/ping`, { signal: AbortSignal.timeout(500) })).json()) as Ping;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A stand-in server, in its own process so the CLI can stop it, that answers ping with the given fields. */
+async function fakeServer(fields: Omit<Ping, "board" | "pid">): Promise<ChildProcess> {
+  const script = `require("node:http").createServer((q, s) => s.end(JSON.stringify({ board: true, pid: process.pid, ...${JSON.stringify(fields)} }))).listen(${port}, "127.0.0.1")`;
+  const child = spawn(process.execPath, ["-e", script], { stdio: "ignore" });
+  children.push(child);
+  for (let i = 0; i < 50 && !(await ping()); i++) await new Promise((r) => setTimeout(r, 50));
+  return child;
+}
+
+const exited = (c: ChildProcess) => c.exitCode !== null || c.signalCode !== null;
+
+function ask() {
+  const board = join(dir, "board.md");
+  writeFileSync(board, "# B\n");
+  return promisify(execFile)(process.execPath, ["--no-warnings", CLI, "ask", board, "--session", "s1"], { env, cwd: dir });
+}
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "board-version-"));
+  port = await freePort();
+  env = { ...process.env, BOARD_HOME: join(dir, "state"), BOARD_PORT: String(port) };
+});
+
+afterEach(async () => {
+  for (const c of children.splice(0))
+    if (!exited(c)) {
+      const gone = new Promise((r) => c.once("exit", r));
+      c.kill();
+      await gone;
+    }
+  const p = await ping();
+  try {
+    if (p) process.kill(p.pid);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+  }
+});
+
+describe("ensureServer", () => {
+  it("replaces a server from this checkout that runs other code", async () => {
+    const stale = await fakeServer({ version: "old", root: ROOT });
+    const { stdout } = await ask();
+    expect(stdout).toMatch(/restarted the board server/);
+    expect(exited(stale)).toBe(true);
+    expect(await ping()).toMatchObject({ board: true, version: codeVersion(), root: ROOT });
+  });
+
+  it("replaces a server too old to report a version", async () => {
+    const stale = await fakeServer({});
+    await ask();
+    expect(exited(stale)).toBe(true);
+    expect(await ping()).toMatchObject({ version: codeVersion() });
+  });
+
+  it("keeps a server that runs the same code", async () => {
+    const current = await fakeServer({ version: codeVersion(), root: ROOT });
+    const { stdout } = await ask();
+    expect(stdout).not.toMatch(/restarted/);
+    expect(exited(current)).toBe(false);
+  });
+
+  it("leaves a server from another checkout running and says so", async () => {
+    const other = await fakeServer({ version: "old", root: "/elsewhere/board" });
+    const { stderr } = await ask();
+    expect(stderr).toMatch(/runs code from \/elsewhere\/board/);
+    expect(exited(other)).toBe(false);
+  });
+});
+
+describe("codeVersion", () => {
+  it("changes when a source file or the installed dependencies change", () => {
+    const root = mkdtempSync(join(tmpdir(), "board-root-"));
+    mkdirSync(join(root, "src"));
+    mkdirSync(join(root, "node_modules/.pnpm"), { recursive: true });
+    writeFileSync(join(root, "src/a.ts"), "one");
+    const first = codeVersion(root);
+    expect(codeVersion(root)).toBe(first);
+    writeFileSync(join(root, "src/a.ts"), "two");
+    const second = codeVersion(root);
+    expect(second).not.toBe(first);
+    writeFileSync(join(root, "node_modules/.pnpm/lock.yaml"), "mermaid: 13");
+    expect(codeVersion(root)).not.toBe(second);
+  });
+});
