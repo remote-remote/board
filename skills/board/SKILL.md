@@ -5,7 +5,7 @@ description: Post decisions, choices, approvals, or open questions for the user 
 
 # Posting decisions to the board
 
-Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML outside an `html` block: `board ask` refuses raw HTML in prose, and the page shows it as text. To show a tag, put it in backticks. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
+Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML outside an `html` block: `board ask` refuses raw HTML in prose, and the page shows it as text. To show a tag, put it in backticks. Links and images take an `http`, `https`, or `mailto` URL, or a relative path: `board ask` refuses any other scheme, such as `javascript:`, and the page shows the link as text. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
 
 Then run `board wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `board ack <id>...`. Run `board wait` again while blocks stay open.
 

@@ -3,16 +3,16 @@ import { dirname, resolve } from "node:path";
 import { networkLoad, parseBoard, type Issue, type ParsedBoard } from "./blocks.ts";
 import { mermaidError } from "./mermaid.ts";
 import { readHtml, resolvePointer } from "./pointers.ts";
-import { rawHtmlIssues } from "./prose.ts";
+import { proseIssues } from "./prose.ts";
 import { readTimeline } from "./timeline.ts";
 
-/** Parses a board and checks that prose holds no raw HTML, every pointer, timeline, and mockup file resolves, and every diagram parses. These issues go to the agent, never the user. */
+/** Parses a board and checks that prose holds no raw HTML or unsafe link URL, every pointer, timeline, and mockup file resolves, and every diagram parses. These issues go to the agent, never the user. */
 export async function checkBoard(src: string, file: string): Promise<ParsedBoard> {
   const board = parseBoard(src);
   const baseDir = dirname(resolve(file));
   for (const seg of board.segments) {
     if (seg.kind === "prose") {
-      board.issues.push(...rawHtmlIssues(seg.text, seg.line));
+      board.issues.push(...proseIssues(seg.text, seg.line));
       continue;
     }
     if (seg.block.type === "mermaid") {
