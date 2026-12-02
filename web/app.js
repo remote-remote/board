@@ -369,11 +369,17 @@ addEventListener("message", (e) => {
 // A timeline shows the latest closed items; older ones fold behind a toggle so the rail stays short.
 const TIMELINE_RECENT = 5;
 
+// A link in a summary opens the PR without toggling the row.
+function prLabel(it) {
+  if (!it.pr) return "";
+  return it.prUrl ? `<a class="tl-pr" href="${esc(it.prUrl)}" target="_blank" rel="noopener noreferrer">${esc(it.pr)}</a>` : `<span class="tl-pr">${esc(it.pr)}</span>`;
+}
+
 function timelineRow(key, it) {
   const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
   const k = `${key}/${it.state}/${it.id}`;
   return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${openDetails.has(k) ? "open" : ""}>
-    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span><span class="tl-title">${esc(it.title)}</span>${it.tag ? `<span class="tl-tag ${it.tag === "you" ? "you" : ""}">${esc(it.tag)}</span>` : ""}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
+    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span><span class="tl-title">${esc(it.title)}</span>${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
     <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${paras}</div></details>`;
 }
 

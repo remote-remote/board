@@ -4,25 +4,29 @@ import { join, resolve } from "node:path";
 /**
  * A timeline directory holds one subdirectory per state, and one markdown file per item:
  *
- *   done/<id>.md  cancelled/<id>.md  active/<id>.md  queued/<NNN>-<id>.md
+ *   done/<id>.md  cancelled/<id>.md  review/<id>.md  active/<id>.md  queued/<NNN>-<id>.md
  *
  * A file is `# <title>`, `- key: value` header lines, then a free-form note. The number on a
  * queued file sets its place in the queue. Board only reads the directory.
  */
-export const TIMELINE_STATES = ["done", "cancelled", "active", "queued"] as const;
+export const TIMELINE_STATES = ["done", "cancelled", "review", "active", "queued"] as const;
 export type TimelineState = (typeof TIMELINE_STATES)[number];
 
 export interface TimelineItem {
   id: string;
   state: TimelineState;
   title: string;
-  /** What the time column shows: a close date, "now", "paused", or nothing for the queue. */
+  /** What the time column shows: a close date, "in review", "now", "paused", or nothing for the queue. */
   when: string;
-  /** "you" for an item the user owns, else its repo. */
+  /** "you" for an item the user owns, "retro" for workflow friction, else its repo. */
   tag?: string;
   /** The hold reason, the result, or the cancel reason. */
   extra?: string;
   held: boolean;
+  /** A review item's PR as the page labels it, such as "#17". */
+  pr?: string;
+  /** Set only when `pr:` is an http(s) URL: `repo:` names a mailroom repo, not a GitHub one, so a bare number has no URL. */
+  prUrl?: string;
   note: string;
 }
 
@@ -56,9 +60,10 @@ export function readTimeline(path: string, baseDir: string): TimelineResult {
     const closed = [...by.done, ...by.cancelled].sort((a, b) => closeDate(a).localeCompare(closeDate(b)));
     // An active item with no start date has not told us when it began, so it goes after the dated ones.
     const started = (r: Read) => r.fields.started ?? "\uffff";
+    const review = by.review.sort((a, b) => (a.fields.review ?? "\uffff").localeCompare(b.fields.review ?? "\uffff") || a.id.localeCompare(b.id));
     const active = by.active.sort((a, b) => started(a).localeCompare(started(b)));
     const queued = by.queued.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-    return { ok: true, items: [...closed, ...active, ...queued].map(toItem) };
+    return { ok: true, items: [...closed, ...review, ...active, ...queued].map(toItem) };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -98,16 +103,26 @@ function unlessGone<T>(read: () => T): T | undefined {
 function toItem(r: Read): TimelineItem {
   const open = r.state === "active" || r.state === "queued";
   const held = open && r.fields.held !== undefined;
-  const when = held ? "paused" : r.state === "active" ? "now" : r.state === "queued" ? "" : shortDate(r.fields[r.state]);
+  const when = held ? "paused" : r.state === "review" ? "in review" : r.state === "active" ? "now" : r.state === "queued" ? "" : shortDate(r.fields[r.state]);
   const extra = (held ? r.fields.held : undefined) || r.fields.result || r.fields.reason || undefined;
   return {
     id: r.id,
     state: r.state,
     title: r.title || r.id,
     when,
-    tag: r.fields.owner === "user" ? "you" : r.fields.repo || undefined,
+    tag: r.fields.owner === "user" ? "you" : r.fields.owner === "retro" ? "retro" : r.fields.repo || undefined,
     extra,
     held,
+    ...prOf(r.fields.pr),
     note: r.note,
   };
+}
+
+function prOf(pr: string | undefined): { pr?: string; prUrl?: string } {
+  if (!pr) return {};
+  if (/^https?:\/\//i.test(pr)) {
+    const n = /\/pull\/(\d+)/.exec(pr)?.[1];
+    return { pr: n ? `#${n}` : "PR", prUrl: pr };
+  }
+  return { pr: /^\d+$/.test(pr) ? `#${pr}` : pr };
 }

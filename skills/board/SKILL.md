@@ -84,13 +84,14 @@ Optional `tail=` and `title=`.
 ```
 ````
 
-Draws a rail of closed work, then what is active, then the queue, read from a directory. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `board ask` refuses a `path` that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
+Draws a rail of closed work, then what is in review, then what is active, then the queue, read from a directory. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `board ask` refuses a `path` that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
 
-The directory holds `done/`, `cancelled/`, `active/`, and `queued/`, with one `<id>.md` file per item. A queued file is `<NNN>-<id>.md`, and the number sets its place. A file is `# <title>`, then `- key: value` header lines, then a free-form note, which shows when the user opens the row. Board reads these headers and ignores the rest:
+The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, with one `<id>.md` file per item. A queued file is `<NNN>-<id>.md`, and the number sets its place. A file is `# <title>`, then `- key: value` header lines, then a free-form note, which shows when the user opens the row. Board reads these headers and ignores the rest:
 
-- `done:` and `cancelled:` are the close dates, `YYYY-MM-DD HH:MM`. Closed items come first, in the order they closed, and only the latest five show until the user unfolds the rest. `started:` orders active items.
+- `done:` and `cancelled:` are the close dates, `YYYY-MM-DD HH:MM`. Closed items come first, in the order they closed, and only the latest five show until the user unfolds the rest. `review:` orders review items, and `started:` orders active ones.
 - `result:` or `reason:` shows next to the title.
-- `owner: user` tags the row "you". Otherwise `repo:` tags it.
+- `pr:` on a review item shows its PR: a number shows as `#N`, and an `http(s)` URL becomes a link.
+- `owner: user` tags the row "you", and `owner: retro` tags it "retro". Otherwise `repo:` tags it.
 - `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.

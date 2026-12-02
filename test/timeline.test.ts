@@ -92,6 +92,53 @@ describe("readTimeline", () => {
     expect(r.items.map((i) => i.held)).toEqual([false, false, false, false, true, false]);
   });
 
+  it("puts review items between closed and active, ordered by when they entered review", () => {
+    item("done", "a.md", "# A\n\n- done: 2026-12-02 10:00\n");
+    item("active", "d.md", "# D\n\n- started: 2026-12-01 08:00\n");
+    item("review", "c.md", "# C\n\n- started: 2026-12-01 09:00\n- review: 2026-12-02 12:00\n- pr: 17\n- repo: board\n");
+    item("review", "b.md", "# B\n\n- started: 2026-12-02 09:00\n- review: 2026-12-02 11:00\n- pr: https://github.com/o/r/pull/16\n");
+    item("review", "e.md", "# E\n\n- pr: 18\n");
+
+    const r = readTimeline(dir, dir);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.items.map((i) => [i.id, i.state])).toEqual([
+      ["a", "done"],
+      ["b", "review"],
+      ["c", "review"],
+      ["e", "review"],
+      ["d", "active"],
+    ]);
+    expect(r.items[1]).toMatchObject({ when: "in review", pr: "#16", prUrl: "https://github.com/o/r/pull/16", held: false });
+    expect(r.items[2]).toMatchObject({ when: "in review", pr: "#17", tag: "board" });
+    expect(r.items[2].prUrl).toBeUndefined();
+  });
+
+  it("links a pr only when it is an http(s) URL", () => {
+    item("review", "a.md", "# A\n\n- pr: javascript:alert(1)\n");
+    item("review", "b.md", "# B\n\n- pr: #9\n");
+    item("review", "c.md", "# C\n\n- pr: https://example.com/change/5\n");
+    const r = readTimeline(dir, dir);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.items.map((i) => [i.pr, i.prUrl])).toEqual([
+      ["javascript:alert(1)", undefined],
+      ["#9", undefined],
+      ["PR", "https://example.com/change/5"],
+    ]);
+  });
+
+  it("never marks a review item held", () => {
+    item("review", "a.md", "# A\n\n- review: 2026-12-02 10:00\n- held: stale\n");
+    const r = readTimeline(dir, dir);
+    expect(r.ok && r.items[0]).toMatchObject({ held: false, when: "in review", extra: undefined });
+  });
+
+  it("tags a retro item 'retro' over its repo", () => {
+    item("queued", "010-a.md", "# A\n\n- owner: retro\n- repo: board\n");
+    item("queued", "020-b.md", "# B\n\n- owner: agent\n- repo: board\n");
+    const r = readTimeline(dir, dir);
+    expect(r.ok && r.items.map((i) => i.tag)).toEqual(["retro", "board"]);
+  });
+
   it("never marks a closed item held", () => {
     item("done", "a.md", "# A\n\n- done: 2026-12-02 10:00\n- held: stale\n- result: shipped\n");
     const r = readTimeline(dir, dir);
