@@ -22,6 +22,7 @@ import {
   writeCursor,
   type Answer,
 } from "./store.ts";
+import { codeVersion, ROOT } from "./version.ts";
 
 const HELP = `board: a decision board for agent sessions
 
@@ -128,7 +129,12 @@ async function main(argv: string[]) {
       if (args.length !== 1) return fail("usage: board dismiss <file.md>");
       return console.log((await dismiss(boardId(args[0]))) ? "dismissed" : "not posted");
     case "serve":
-      serve(port());
+      serve(port()).on("error", (e: NodeJS.ErrnoException) => {
+        // Two CLIs that both found a stale server each start one, and the one that loses the port exits here.
+        if (e.code !== "EADDRINUSE") throw e;
+        console.error(`port ${port()} is already served; exiting`);
+        process.exit(0);
+      });
       return;
     default:
       console.log(HELP);
@@ -163,13 +169,24 @@ function printAnswers(answers: Answer[]) {
   console.log(`Apply them, then: board ack ${answers.map((a) => a.id).join(" ")}`);
 }
 
-async function ping(): Promise<boolean> {
+type Ping = { board: true; pid: number; version?: string; root?: string };
+
+async function ping(): Promise<Ping | undefined> {
   try {
     const r = await fetch(`http://127.0.0.1:${port()}/api/ping`, { signal: AbortSignal.timeout(500) });
-    return ((await r.json()) as { board?: boolean }).board === true;
+    const body = (await r.json()) as Partial<Ping>;
+    return body.board === true ? (body as Ping) : undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+async function until(test: () => Promise<boolean>, what: string) {
+  for (let i = 0; i < 30; i++) {
+    if (await test()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`${what}; see ${join(home(), "server.log")}`);
 }
 
 /** Goes through a running server, which otherwise owns queue.json. */
@@ -180,18 +197,34 @@ async function dismiss(id: string): Promise<boolean> {
   return ((await r.json()) as { dismissed: boolean }).dismissed;
 }
 
+/**
+ * Starts a server, or replaces one from this checkout that loaded other code. A server that predates the version check
+ * reports no root and counts as this checkout's. The kill targets the stale pid, never the port, so a second CLI racing
+ * this one cannot stop the server that replaced it.
+ */
 async function ensureServer() {
-  if (await ping()) return;
+  const running = await ping();
+  if (running && running.version === codeVersion()) return;
+  if (running?.root && running.root !== ROOT) {
+    console.error(`the server on port ${port()} runs code from ${running.root}, not ${ROOT}; leaving it running`);
+    return;
+  }
+  if (running) {
+    try {
+      process.kill(running.pid, "SIGTERM");
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+    }
+    await until(async () => (await ping())?.pid !== running.pid, `server ${running.pid} did not stop`);
+    if (await ping()) return; // another CLI already started the new one
+  }
   const log = openSync(join(home(), "server.log"), "a");
   spawn(process.execPath, ["--no-warnings", join(import.meta.dirname, "cli.ts"), "serve"], {
     detached: true,
     stdio: ["ignore", log, log],
   }).unref();
-  for (let i = 0; i < 30; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    if (await ping()) return;
-  }
-  throw new Error(`server did not start; see ${join(home(), "server.log")}`);
+  await until(async () => !!(await ping()), "server did not start");
+  if (running) console.log("restarted the board server, which ran older code");
 }
 
 function duration(s: string): number {

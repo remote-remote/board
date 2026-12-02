@@ -6,6 +6,7 @@ import { dirname, extname, join } from "node:path";
 import { isAnswerType } from "./blocks.ts";
 import { buildView, type View } from "./model.ts";
 import { dismissBoard, listBoards, queueKey, sendQueued, setQueued, type AnswerValue } from "./store.ts";
+import { codeVersion, ROOT } from "./version.ts";
 
 const WEB = join(import.meta.dirname, "..", "web");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
@@ -65,6 +66,7 @@ function fontFile(name: string) {
 }
 
 export function serve(port: number) {
+  const version = codeVersion();
   const clients = new Set<ServerResponse>();
   let view: View = buildView();
   let viewJson = JSON.stringify(view);
@@ -91,7 +93,7 @@ export function serve(port: number) {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     try {
-      if (req.method === "GET" && url.pathname === "/api/ping") return json(res, 200, { board: true, pid: process.pid });
+      if (req.method === "GET" && url.pathname === "/api/ping") return json(res, 200, { board: true, pid: process.pid, version, root: ROOT });
       if (req.method === "GET" && url.pathname === "/api/state") {
         refresh();
         return json(res, 200, view);
