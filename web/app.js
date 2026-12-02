@@ -289,8 +289,13 @@ fetch("tokens.css")
 
 // Runs inside the frame. Posts the content height so the page can size the frame to it.
 const FRAME_SIZER = `(() => {
-  const post = () => parent.postMessage({ boardFrameHeight: document.documentElement.getBoundingClientRect().height }, "*");
+  let last;
+  const post = () => {
+    const h = Math.max(document.documentElement.getBoundingClientRect().height, document.body?.scrollHeight ?? 0);
+    if (h !== last) parent.postMessage({ boardFrameHeight: (last = h) }, "*");
+  };
   new ResizeObserver(post).observe(document.documentElement);
+  new MutationObserver(post).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   addEventListener("load", post);
 })();`;
 
