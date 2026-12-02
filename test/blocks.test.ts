@@ -203,3 +203,33 @@ describe("mermaid", () => {
     expect(hash("graph TD\n  a --> b")).not.toBe(hash("graph TD\n  a --> c"));
   });
 });
+
+describe("html", () => {
+  it("keeps the body as raw markup, colons, blank lines, and fences of another kind included", () => {
+    const body = ['<div class="card">', "  <style>.card { color: red; }</style>", "", "  <p>Total: <b>$12</b></p>", "  ~~~", "</div>"].join("\n");
+    const board = parseBoard(`${fence}html title="Settings, after"\n${body}\n${fence}`);
+    expect(board.issues).toEqual([]);
+    expect(board.segments[0]).toMatchObject({ kind: "block", block: { type: "html", title: "Settings, after", html: body, replies: [] } });
+  });
+
+  it("needs markup and rejects fence fields other than id and title", () => {
+    const messages = parseBoard(`${fence}html\n\n${fence}\n${fence}html height=300\n<p>x</p>\n${fence}`).issues.map((i) => `${i.line}: ${i.message}`);
+    expect(messages).toEqual([expect.stringMatching(/^1: `html` needs markup/), expect.stringMatching(/^4: unknown field `height` in `html`/)]);
+  });
+
+  it("refuses markup that loads from the network, which the page blocks", () => {
+    const loads = [
+      '<script src="https://cdn.tailwindcss.com"></script>',
+      "<link rel=stylesheet href=//fonts.googleapis.com/css>",
+      "<img alt=x src='http://example.com/a.png'>",
+      "<div style=\"background: url('https://x.test/a.png')\"></div>",
+      "<style>@import 'https://x.test/a.css';</style>",
+    ];
+    for (const html of loads) {
+      const { issues } = parseBoard(`${fence}html\n${html}\n${fence}`);
+      expect(issues.map((i) => i.message), html).toEqual([expect.stringMatching(/loads .* from the network/)]);
+    }
+    const ok = parseBoard(`${fence}html\n<a href="https://example.com">a link</a><img src="data:image/png;base64,AA==">\n${fence}`);
+    expect(ok.issues).toEqual([]);
+  });
+});

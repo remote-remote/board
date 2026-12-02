@@ -265,10 +265,98 @@ function drawDiagrams() {
   });
 }
 
+// An html block renders in a sandboxed frame: its scripts run in an opaque origin, and its CSP
+// blocks the network, so the mockup and the page cannot reach each other's styles, scripts, or
+// storage. The frame gets the page's tokens and theme. Frames outlive the innerHTML rebuild on
+// each push (moveBefore keeps their state where the browser has it), so they do not reload.
+const FRAME_MAX = 2400;
+const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
+const frames = new Map();
+const frameHeights = new Map();
+/** The html blocks of the current render, by slot key, so placeFrames can build a frame. */
+const mockupBlocks = new Map();
+const parked = document.createElement("div");
+parked.hidden = true;
+document.body.append(parked);
+let tokensCss;
+fetch("tokens.css")
+  .then((r) => r.text())
+  .catch(() => "")
+  .then((css) => {
+    tokensCss = css;
+    render();
+  });
+
+// Runs inside the frame. Posts the content height so the page can size the frame to it.
+const FRAME_SIZER = `(() => {
+  const post = () => parent.postMessage({ boardFrameHeight: document.documentElement.scrollHeight }, "*");
+  new ResizeObserver(post).observe(document.documentElement);
+  addEventListener("load", post);
+})();`;
+
+function frameDoc(html, theme) {
+  return `<!DOCTYPE html><html data-theme="${theme}"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">
+<base target="_blank">
+<style>${tokensCss}</style>
+<style>body { margin: 0; background: transparent; color: var(--ink); font: 14px/21px var(--font-sans); }</style>
+<script>${FRAME_SIZER}</script></head><body>${html}</body></html>`;
+}
+
+function mockupView(key, b) {
+  mockupBlocks.set(key, b);
+  const body = tokensCss === undefined ? `<div class="diagram-wait muted">Loading mockup…</div>` : `<div class="mockup-frame" data-mockup="${esc(key)}"></div>`;
+  return `<figure class="block diagram mockup">${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${body}${replies(b)}</figure>`;
+}
+
+function parkFrames() {
+  if (!parked.moveBefore) return;
+  for (const f of frames.values()) if (f.isConnected) parked.moveBefore(f, null);
+}
+
+/** Puts each mockup's frame in its slot, reusing the frame from the last render when there is one. */
+function placeFrames() {
+  const theme = document.documentElement.dataset.theme;
+  const used = new Set();
+  for (const slot of root.querySelectorAll("[data-mockup]")) {
+    const key = `${theme}\n${slot.dataset.mockup}`;
+    used.add(key);
+    let f = frames.get(key);
+    if (f?.isConnected && slot.moveBefore) {
+      slot.moveBefore(f, null);
+      continue;
+    }
+    if (!f) {
+      const b = mockupBlocks.get(slot.dataset.mockup);
+      f = document.createElement("iframe");
+      f.sandbox = "allow-scripts";
+      f.title = b.title ?? "Mockup";
+      f.dataset.key = slot.dataset.mockup;
+      f.style.height = `${frameHeights.get(slot.dataset.mockup) ?? 120}px`;
+      f.srcdoc = frameDoc(b.html, theme);
+      frames.set(key, f);
+    }
+    slot.append(f);
+  }
+  for (const [key, f] of frames) if (!used.has(key)) (f.remove(), frames.delete(key));
+}
+
+addEventListener("message", (e) => {
+  const h = e.data?.boardFrameHeight;
+  if (typeof h !== "number") return;
+  for (const f of frames.values()) {
+    if (f.contentWindow !== e.source) continue;
+    const px = Math.min(Math.ceil(h), FRAME_MAX);
+    frameHeights.set(f.dataset.key, px);
+    f.style.height = `${px}px`;
+  }
+});
+
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "mermaid") return diagramView(b);
+  if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, b);
   if (b.type === "evidence") {
     return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
   }
@@ -308,7 +396,8 @@ function render() {
   sendBtn.textContent = view.queued ? `Send ${view.queued} queued` : "Nothing queued";
   document.title = open ? `(${open}) Board` : "Board";
 
-  root.innerHTML = view.sessions.length
+  mockupBlocks.clear();
+  const html = view.sessions.length
     ? view.sessions
         .map(
           (s) => `<section class="session ${s.ended ? "ended" : ""}">
@@ -318,6 +407,9 @@ function render() {
         )
         .join("")
     : `<p class="empty">Nothing waiting. Agents post here with <code>board ask board.md</code>.</p>`;
+  parkFrames();
+  root.innerHTML = html;
+  placeFrames();
 
   for (const t of root.querySelectorAll("textarea")) autosize(t);
   drawDiagrams();

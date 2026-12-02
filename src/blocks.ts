@@ -6,10 +6,10 @@ export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as cons
 
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type PointerType = (typeof POINTER_TYPES)[number];
-export type BlockType = AnswerType | PointerType | "evidence" | "mermaid";
+export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html";
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid"]);
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html"]);
 
 export function isAnswerType(type: string): type is AnswerType {
   return (ANSWER_TYPES as readonly string[]).includes(type);
@@ -72,6 +72,7 @@ export type Block = Base &
     | { type: "diff" | "file" | "log"; title?: string; pointer: PointerSpec }
     | { type: "evidence"; claim: string; evidence: Evidence }
     | { type: "mermaid"; title?: string; source: string }
+    | { type: "html"; title?: string; html: string }
   );
 
 export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
@@ -156,6 +157,7 @@ const FIELDS: Record<BlockType, { required: string[]; optional: string[] }> = {
   log: { required: ["path"], optional: ["tail", "title"] },
   evidence: { required: ["claim", "kind"], optional: ["source"] },
   mermaid: { required: [], optional: ["title"] },
+  html: { required: [], optional: ["title"] },
 };
 
 export function parseBoard(src: string): ParsedBoard {
@@ -197,7 +199,7 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
   if (id !== undefined && !ID_RE.test(id)) at(`id \`${id}\` may use only letters, digits, ".", "_" and "-"`);
 
   const { id: _id, ...attrFields } = raw.attrs;
-  if (raw.type === "mermaid") return parseMermaid(raw, id, attrFields, issues, at);
+  if (raw.type === "mermaid" || raw.type === "html") return parseRaw(raw, id, attrFields, issues, at);
   const fields: Record<string, unknown> = { ...attrFields, ...parseBody(raw.body, raw.line + 1, at) };
   const replies = fields.replies === undefined ? [] : toStringList(fields.replies, "replies", at);
   delete fields.replies;
@@ -279,15 +281,23 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
 
 type At = (message: string, line?: number) => void;
 
-/** The body is Mermaid source, so it skips `parseBody`; fields come only from the fence line. */
-function parseMermaid(raw: RawBlock, id: string | undefined, fields: Record<string, string>, issues: Issue[], at: At): { block?: Block; issues: Issue[] } {
-  for (const k of Object.keys(fields)) if (k !== "title") at(`unknown field \`${k}\` in \`mermaid\`; allowed on the fence line: id, title`);
-  const source = raw.body.replace(/^(\s*\n)+/, "").trimEnd();
-  if (!source) at("`mermaid` needs diagram source between the fences");
+/** A `mermaid` or `html` body is written for another parser, so it skips `parseBody`; fields come only from the fence line. */
+function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, string>, issues: Issue[], at: At): { block?: Block; issues: Issue[] } {
+  for (const k of Object.keys(fields)) if (k !== "title") at(`unknown field \`${k}\` in \`${raw.type}\`; allowed on the fence line: id, title`);
+  const body = raw.body.replace(/^(\s*\n)+/, "").trimEnd();
+  if (!body) at(raw.type === "mermaid" ? "`mermaid` needs diagram source between the fences" : "`html` needs markup between the fences");
+  if (raw.type === "html") {
+    const load = NETWORK_LOAD.exec(body);
+    if (load) at(`\`html\` loads \`${load[0].trim()}\` from the network, which the page blocks; inline the CSS, scripts, and images (data: URLs)`);
+  }
   if (issues.length) return { issues };
-  const hash = createHash("sha256").update(JSON.stringify([raw.type, fields, source])).digest("hex").slice(0, 12);
-  return { block: { id, line: raw.line, hash, replies: [], type: "mermaid", title: fields.title, source }, issues };
+  const hash = createHash("sha256").update(JSON.stringify([raw.type, fields, body])).digest("hex").slice(0, 12);
+  const base = { id, line: raw.line, hash, replies: [], title: fields.title };
+  return { block: raw.type === "mermaid" ? { ...base, type: "mermaid", source: body } : { ...base, type: "html", html: body }, issues };
 }
+
+/** A resource the browser would fetch: a src or link href, a CSS url(), or an @import. A plain link is not a load. */
+const NETWORK_LOAD = /<(?:script|link|img|iframe|source|video|audio|embed|object)\b[^>]*?\b(?:src|href|data)\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|url\(\s*["']?(?:https?:)?\/\/[^\s"')]*|@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/[^\s"';)]*/i;
 
 const FIELD_LINE = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
 const ITEM_LINE = /^\s*-(?:\s+(.*))?$/;
