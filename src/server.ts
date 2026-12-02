@@ -144,7 +144,13 @@ export function serve(port: number) {
       if (req.method === "GET") {
         const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
         if (!/^[\w.-]+$/.test(path)) return json(res, 404, { error: "not found" });
-        const content = readFileSync(join(WEB, path));
+        let content: Buffer;
+        try {
+          content = readFileSync(join(WEB, path));
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === "ENOENT") return json(res, 404, { error: "not found" });
+          throw e;
+        }
         res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", etag: etag(content) });
         return res.end(content);
       }
