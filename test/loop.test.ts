@@ -23,15 +23,15 @@ const blockSeg = (id: string) => {
 };
 
 describe("check", () => {
-  it("reports broken pointers but accepts good ones", () => {
+  it("reports broken pointers but accepts good ones", async () => {
     writeFileSync(join(dir, "real.txt"), "one\ntwo\nthree\n");
     const board = join(dir, "board.md");
     writeFileSync(board, [`${fence}file path=real.txt lines=2-3`, fence, `${fence}file path=nope.txt`, fence, `${fence}diff range=main`, fence].join("\n"));
-    const messages = checkFile(board).issues.map((i) => `${i.line}: ${i.message}`);
+    const messages = (await checkFile(board)).issues.map((i) => `${i.line}: ${i.message}`);
     expect(messages).toEqual([expect.stringMatching(/^3: no such file/), expect.stringMatching(/^5: not a git repository/)]);
   });
 
-  it("resolves a diff in a git repo and rejects a bad range", () => {
+  it("resolves a diff in a git repo and rejects a bad range", async () => {
     const git = (...a: string[]) => execFileSync("git", ["-C", dir, ...a], { stdio: "ignore" });
     git("init", "-q", "-b", "main");
     writeFileSync(join(dir, "a.txt"), "a\n");
@@ -40,7 +40,7 @@ describe("check", () => {
     writeFileSync(join(dir, "a.txt"), "b\n");
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}diff\n${fence}\n${fence}diff range=no-such-ref\n${fence}\n`);
-    const issues = checkFile(board).issues;
+    const issues = (await checkFile(board)).issues;
     expect(issues).toHaveLength(1);
     expect(issues[0].message).toMatch(/git diff no-such-ref failed/);
   });

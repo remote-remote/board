@@ -1,0 +1,52 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { checkBoard } from "../src/check.ts";
+import { mermaidError } from "../src/mermaid.ts";
+
+const fence = "```";
+const check = async (src: string) => (await checkBoard(src, join("/tmp", "board.md"))).issues.map((i) => `${i.line}: ${i.message}`);
+
+describe("mermaid syntax check", () => {
+  it("accepts valid diagrams, including types whose parser sanitizes labels", async () => {
+    const diagrams = [
+      "flowchart TD\n  a[\"f(x) [y]\"] --> b",
+      "sequenceDiagram\n  A->>B: hi",
+      "stateDiagram-v2\n  [*] --> A\n  A --> B: go",
+      "classDiagram\n  A <|-- B",
+      "gantt\n  title x\n  section s\n  t :a1, 2024-01-01, 3d",
+      "mindmap\n  root\n    a",
+      'pie\n  "a": 1',
+    ];
+    expect(await check(diagrams.map((d) => `${fence}mermaid\n${d}\n${fence}`).join("\n\n"))).toEqual([]);
+  });
+
+  it("reports a flowchart error at its board line", async () => {
+    const messages = await check(`# B\n\n${fence}mermaid id=flow\nflowchart TD\n  a --> b\n  b --> c[[oops\n  c --> d\n${fence}\n`);
+    expect(messages).toEqual([expect.stringMatching(/^6: Mermaid: Parse error on line 6: Expecting .*got/)]);
+  });
+
+  it("reports a pie chart error from Mermaid's newer parser at its board line", async () => {
+    const messages = await check(`${fence}mermaid\npie\n  "a": 1\n  "b": x\n${fence}\n`);
+    expect(messages).toEqual([expect.stringMatching(/^4: Mermaid: .*line 4/)]);
+  });
+
+  it("counts lines past front matter, comments, and leading blank lines", async () => {
+    const src = [`${fence}mermaid`, "", "---", "title: T", "---", "%% a comment", "", "%% another", "sequenceDiagram", "  A->>B: hi", "  A->>: oops", fence].join("\n");
+    expect(await check(src)).toEqual([expect.stringMatching(/^11: Mermaid: /)]);
+  });
+
+  it("reports an unknown diagram type on its first line", async () => {
+    expect(await check(`${fence}mermaid\n%% note\nflowchat TD\n  a --> b\n${fence}\n`)).toEqual([expect.stringMatching(/^3: Mermaid: No diagram type detected/)]);
+  });
+
+  // The check skips a TypeError as a browser-only failure, so it would also hide a DOMPurify the stub never reached.
+  it("reaches the DOMPurify instance Mermaid sanitizes with", async () => {
+    await mermaidError("flowchart TD\n  a --> b", 1);
+    const { default: mermaid } = await import("mermaid");
+    await expect(mermaid.parse("classDiagram\n  A <|-- B")).resolves.toMatchObject({ diagramType: "classDiagram" });
+  });
+
+  it("reports nothing for a board without diagrams", async () => {
+    expect(await check(`# B\n\nprose\n`)).toEqual([]);
+  });
+});

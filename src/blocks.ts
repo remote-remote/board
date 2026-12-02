@@ -71,7 +71,7 @@ export type Block = Base &
     | { type: "approve"; question: string; pointer: PointerSpec; evidence?: Evidence }
     | { type: "diff" | "file" | "log"; title?: string; pointer: PointerSpec }
     | { type: "evidence"; claim: string; evidence: Evidence }
-    | { type: "mermaid"; title?: string; source: string }
+    | { type: "mermaid"; title?: string; source: string; /** 1-based line of the source's first line. */ sourceLine: number }
     | { type: "html"; title?: string; html: string }
     | { type: "timeline"; title?: string; path: string }
   );
@@ -322,7 +322,8 @@ type At = (message: string, line?: number) => void;
 
 /** A `mermaid` or `html` body is written for another parser, so it skips `parseBody`; fields come only from the fence line. */
 function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, string>, issues: Issue[], at: At): { block?: Block; issues: Issue[] } {
-  const body = raw.body.replace(/^(\s*\n)+/, "").trimEnd();
+  const leading = /^(\s*\n)*/.exec(raw.body)![0];
+  const body = raw.body.slice(leading.length).trimEnd();
   if (!body) at(raw.type === "mermaid" ? "`mermaid` needs diagram source between the fences" : "`html` needs markup between the fences");
   if (raw.type === "html") {
     const load = NETWORK_LOAD.exec(body);
@@ -331,7 +332,8 @@ function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, 
   if (issues.length) return { issues };
   const hash = createHash("sha256").update(JSON.stringify([raw.type, fields, body])).digest("hex").slice(0, 12);
   const base = { id, line: raw.line, hash, replies: [], title: fields.title };
-  return { block: raw.type === "mermaid" ? { ...base, type: "mermaid", source: body } : { ...base, type: "html", html: body }, issues };
+  if (raw.type === "html") return { block: { ...base, type: "html", html: body }, issues };
+  return { block: { ...base, type: "mermaid", source: body, sourceLine: raw.line + leading.split("\n").length }, issues };
 }
 
 /** A resource the browser would fetch: a src, srcset, poster, data, or href on a loading tag, a background attribute, a CSS url(), or an @import. A plain link is not a load. */
