@@ -101,6 +101,31 @@ describe("answer loop", () => {
     }
   });
 
+  it("passes a mermaid block through the view with no answer state, and serves the renderer", async () => {
+    const board = join(dir, "board.md");
+    writeFileSync(board, `${fence}mermaid\ngraph TD\n  a --> b\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);
+    registerBoard(board, "s1", dir);
+    const view = buildView();
+    const [bd] = view.sessions[0].boards;
+    expect(bd.segments[0]).toMatchObject({ kind: "block", block: { type: "mermaid", source: "graph TD\n  a --> b" } });
+    expect(bd.segments[0]).not.toHaveProperty("state");
+    expect(bd.counts.open).toBe(1);
+
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const res = await fetch(base + "/vendor/mermaid.min.js");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/javascript");
+      expect(await res.text()).toContain("mermaid");
+      const again = await fetch(base + "/vendor/mermaid.min.js", { headers: { "if-none-match": res.headers.get("etag")! } });
+      expect(again.status).toBe(304);
+    } finally {
+      server.close();
+    }
+  });
+
   it("marks a session ended", () => {
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}question id=q\nquestion: Why?\n${fence}\n`);
