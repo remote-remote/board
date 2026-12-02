@@ -101,9 +101,10 @@ describe("ensureServer", () => {
 });
 
 describe("codeVersion", () => {
-  it("changes when a source file or the installed dependencies change", () => {
+  it("changes when a source file, a page file, or the installed dependencies change", () => {
     const root = mkdtempSync(join(tmpdir(), "board-root-"));
     mkdirSync(join(root, "src"));
+    mkdirSync(join(root, "web"));
     mkdirSync(join(root, "node_modules/.pnpm"), { recursive: true });
     writeFileSync(join(root, "src/a.ts"), "one");
     const first = codeVersion(root);
@@ -111,7 +112,10 @@ describe("codeVersion", () => {
     writeFileSync(join(root, "src/a.ts"), "two");
     const second = codeVersion(root);
     expect(second).not.toBe(first);
+    writeFileSync(join(root, "web/app.js"), "page");
+    const third = codeVersion(root);
+    expect(third).not.toBe(second);
     writeFileSync(join(root, "node_modules/.pnpm/lock.yaml"), "mermaid: 13");
-    expect(codeVersion(root)).not.toBe(second);
+    expect(codeVersion(root)).not.toBe(third);
   });
 });

@@ -100,6 +100,7 @@ export function serve(port: number) {
       }
       if (req.method === "GET" && url.pathname === "/api/events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+        res.write(`event: version\ndata: ${version}\n\n`);
         res.write(`data: ${viewJson}\n\n`);
         clients.add(res);
         req.on("close", () => clients.delete(res));
@@ -151,8 +152,7 @@ export function serve(port: number) {
           if ((e as NodeJS.ErrnoException).code === "ENOENT") return json(res, 404, { error: "not found" });
           throw e;
         }
-        res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", etag: etag(content) });
-        return res.end(content);
+        return cached(req, res, TYPES[extname(path)] ?? "application/octet-stream", content, etag(content));
       }
       json(res, 404, { error: "not found" });
     } catch (e) {
@@ -163,7 +163,9 @@ export function serve(port: number) {
   return server;
 }
 
-function cached(req: IncomingMessage, res: ServerResponse, type: string, content: Buffer, tag: string, headers: Record<string, string> = {}) {
+/** `no-cache` makes the browser revalidate every load, so a changed file reaches the next page load; on loopback a 304 costs nothing. */
+function cached(req: IncomingMessage, res: ServerResponse, type: string, content: Buffer, tag: string, extra: Record<string, string> = {}) {
+  const headers = { "cache-control": "no-cache", ...extra };
   if (req.headers["if-none-match"] === tag) {
     res.writeHead(304, { etag: tag, ...headers });
     return res.end();
