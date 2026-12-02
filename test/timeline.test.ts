@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -102,6 +102,14 @@ describe("readTimeline", () => {
     item("queued", "010-bare.md", "");
     const r = readTimeline(dir, dir);
     expect(r.ok && r.items[0]).toMatchObject({ id: "bare", title: "bare" });
+  });
+
+  it("skips a file that is listed but gone by the time it is read", () => {
+    item("active", "a.md", "# A\n");
+    mkdirSync(join(dir, "queued"), { recursive: true });
+    symlinkSync(join(dir, "moved-away.md"), join(dir, "queued", "010-a.md"));
+    const r = readTimeline(dir, dir);
+    expect(r.ok && r.items.map((i) => [i.id, i.state])).toEqual([["a", "active"]]);
   });
 
   it("resolves the path from the board's directory and reports a missing one", () => {

@@ -75,14 +75,24 @@ interface Read {
 
 function readState(dir: string, state: TimelineState): Read[] {
   const sub = join(dir, state);
-  if (!existsSync(sub)) return [];
-  return readdirSync(sub)
+  return (unlessGone(() => readdirSync(sub)) ?? [])
     .filter((f) => f.endsWith(".md"))
-    .map((f) => {
+    .flatMap((f) => {
+      const text = unlessGone(() => readFileSync(join(sub, f), "utf8"));
+      if (text === undefined) return [];
       const stem = f.slice(0, -3);
       const num = state === "queued" ? /^(\d+)-(.+)$/.exec(stem) : null;
-      return { id: num ? num[2] : stem, state, order: num ? Number(num[1]) : Infinity, ...parseItem(readFileSync(join(sub, f), "utf8")) };
+      return [{ id: num ? num[2] : stem, state, order: num ? Number(num[1]) : Infinity, ...parseItem(text) }];
     });
+}
+
+function unlessGone<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw e;
+  }
 }
 
 function toItem(r: Read): TimelineItem {
