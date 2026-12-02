@@ -166,6 +166,18 @@ ${fence}
     expect(b.block.hash).toBe(a.block.hash);
     expect(c.block.hash).not.toBe(a.block.hash);
   });
+
+  // Answers store the hash they were given, so any change here reopens every answered block.
+  // 9c8673b did that once for decisions and checklists: YAML read `- a: A` as { a: "A" }, the line parser keeps "a: A".
+  it("keeps the hashes of answer blocks stable", () => {
+    const hash = (src: string) => {
+      const seg = parseBoard(src).segments[0];
+      return seg.kind === "block" ? seg.block.hash : "";
+    };
+    expect(hash(`${fence}question id=q\nquestion: Q\n${fence}`)).toBe("a06749e50e71");
+    expect(hash(`${fence}decision id=d\nquestion: Q\noptions:\n  - a: A | recommended\n  - b: B\n${fence}`)).toBe("cbdc28460ee2");
+    expect(hash(`${fence}checklist id=c\nquestion: Q\nitems:\n  - a: A\n${fence}`)).toBe("619c508dc95b");
+  });
 });
 
 describe("mermaid", () => {
@@ -189,10 +201,5 @@ describe("mermaid", () => {
     };
     expect(hash("graph TD\n  a --> b")).toBe(hash("graph TD\n  a --> b"));
     expect(hash("graph TD\n  a --> b")).not.toBe(hash("graph TD\n  a --> c"));
-  });
-
-  it("leaves the hash of other block types unchanged", () => {
-    const seg = parseBoard(`${fence}question id=q\nquestion: Q\n${fence}`).segments[0];
-    expect(seg.kind === "block" && seg.block.hash).toBe("a06749e50e71");
   });
 });
