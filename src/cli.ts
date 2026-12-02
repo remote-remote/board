@@ -157,7 +157,7 @@ function printAnswers(answers: Answer[]) {
         };
       }
     }
-    const value = Array.isArray(a.value) ? `[${a.value.map(label).join(", ")}]` : label(a.value);
+    const value = Array.isArray(a.value) ? `[${a.value.map(label).join(", ")}]` : a.value === "" ? "(no answer)" : label(a.value);
     console.log(`${a.id} ${basename(a.file)}#${a.block} ${a.type}: ${value}${a.note ? ` (note: ${a.note})` : ""}${stale}`);
   }
   console.log(`Apply them, then: board ack ${answers.map((a) => a.id).join(" ")}`);

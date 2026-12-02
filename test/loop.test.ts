@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { checkFile } from "../src/check.ts";
 import { buildView, type ViewSegment } from "../src/model.ts";
-import { ack, readAnswers, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
+import type { AddressInfo } from "node:net";
+import { serve } from "../src/server.ts";
+import { ack, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
 
 const fence = "```";
 let dir: string;
@@ -77,6 +79,26 @@ describe("answer loop", () => {
     sendQueued(listBoards(), new Map());
     writeFileSync(board, `${fence}question id=q\nquestion: Why?\nreplies:\n  - Got it\n${fence}\n`);
     expect(blockSeg("q").state).toBe("sent");
+  });
+
+  it("queues and sends a skipped question as an empty answer, not an unqueue", async () => {
+    const board = join(dir, "board.md");
+    writeFileSync(board, `${fence}question id=q\nquestion: Anything else?\n${fence}\n`);
+    const entry = registerBoard(board, "s1", dir);
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (path: string, body: unknown) => fetch(base + path, { method: "POST", body: JSON.stringify(body) });
+    try {
+      await post("/api/queue", { board: entry.id, block: "q", value: "", hash: blockSeg("q").block.hash });
+      expect(Object.values(readQueue())).toMatchObject([{ block: "q", value: "" }]);
+      expect(blockSeg("q").state).toBe("queued");
+      await post("/api/send", {});
+      expect(readAnswers("s1")).toMatchObject([{ block: "q", type: "question", value: "" }]);
+      expect(blockSeg("q").state).toBe("sent");
+    } finally {
+      server.close();
+    }
   });
 
   it("marks a session ended", () => {

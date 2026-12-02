@@ -46,6 +46,7 @@ function valueLabel(block, value) {
     return labels.length ? labels.join(", ") : "none selected";
   }
   if (block.type === "approve") return APPROVE[value] ?? value;
+  if (block.type === "question" && value === "") return "Skipped";
   return value;
 }
 
@@ -94,6 +95,15 @@ function noteBox(key, d, seg) {
   return `<textarea class="note" rows="1" placeholder="Note (optional)" data-field="note" data-key="${esc(key)}" data-focus="${esc(key)}:note">${esc(value)}</textarea>`;
 }
 
+/** A blank question answer is sent as "", which means the user skipped it. */
+const questionValue = (text) => (text.trim() ? text : "");
+
+function questionButton(text, qv) {
+  const value = questionValue(text);
+  const label = value === "" ? "Skip" : qv !== undefined ? "Update answer" : "Queue answer";
+  return { label, disabled: value === qv };
+}
+
 function controls(key, seg, d) {
   const b = seg.block;
   const qv = seg.queued?.value;
@@ -123,8 +133,9 @@ function controls(key, seg, d) {
   }
   if (b.type === "question") {
     const text = d.text ?? qv ?? "";
-    return `<textarea class="answer-text" rows="3" placeholder="${esc(b.placeholder ?? "Your answer")}" data-field="text" data-key="${esc(key)}" data-focus="${esc(key)}:text">${esc(text)}</textarea>
-      <button class="btn primary" data-action="queue-text" data-key="${esc(key)}" ${text.trim() && text !== qv ? "" : "disabled"}>${qv ? "Update answer" : "Queue answer"}</button>`;
+    const btn = questionButton(text, qv);
+    return `<textarea class="answer-text" rows="3" placeholder="${esc(b.placeholder ?? "Your answer, or leave blank to skip")}" data-field="text" data-key="${esc(key)}" data-focus="${esc(key)}:text">${esc(text)}</textarea>
+      <button class="btn primary" data-action="queue-text" data-key="${esc(key)}" ${btn.disabled ? "disabled" : ""}>${btn.label}</button>`;
   }
   if (b.type === "approve") {
     return `<div class="approve">${Object.entries(APPROVE)
@@ -273,7 +284,7 @@ root.addEventListener("click", async (e) => {
   e.preventDefault();
   if (action === "pick") await queue(key, el.dataset.value);
   if (action === "queue-checks") await queue(key, [...draft(key).checks]);
-  if (action === "queue-text") await queue(key, draft(key).text);
+  if (action === "queue-text") await queue(key, questionValue(draft(key).text ?? findSeg(key).seg?.queued?.value ?? ""));
   if (action === "unqueue") await queue(key, null);
   if (action === "approve") {
     const note = draft(key).note ?? findSeg(key).seg?.queued?.note;
@@ -300,8 +311,11 @@ root.addEventListener("input", (e) => {
   draft(key)[t.dataset.field] = t.value;
   if (t.dataset.field === "text") {
     const btn = t.parentElement.querySelector('[data-action="queue-text"]');
-    const qv = findSeg(key).seg?.queued?.value;
-    if (btn) btn.disabled = !t.value.trim() || t.value === qv;
+    if (btn) {
+      const { label, disabled } = questionButton(t.value, findSeg(key).seg?.queued?.value);
+      btn.textContent = label;
+      btn.disabled = disabled;
+    }
   }
   if (t.dataset.field === "note") {
     const seg = findSeg(key).seg;

@@ -29,7 +29,7 @@ options:
 An option is `- key: Label | recommended | note`. Only ` | ` with spaces splits.
 
 - `checklist`: `question:` and `items:`, written like options. The user sends the set of keys they checked. Items marked `recommended` start checked.
-- `question`: `question:`, optional `placeholder:`. The user sends free text.
+- `question`: `question:`, optional `placeholder:`. The user sends free text, or skips it, which `board wait` prints as `(no answer)`.
 - `approve`: `question:` and one pointer: `file: path:10-40`, `diff: main...HEAD`, or `log: path`. The user sends `yes`, `no`, or `change` with a note.
 
 ## Pointer blocks
