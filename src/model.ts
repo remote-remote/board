@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { marked } from "marked";
 import { isAnswerType, parseBoard, type Block, type Issue } from "./blocks.ts";
 import { resolvePointer, type Resolved } from "./pointers.ts";
+import { renderProse } from "./prose.ts";
 import { readTimeline, type TimelineResult } from "./timeline.ts";
 import {
   listBoards,
@@ -75,7 +75,7 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
   for (const a of answers) if (a.board === entry.id) latest.set(a.block, a);
 
   const segments: ViewSegment[] = parsed.segments.map((seg) => {
-    if (seg.kind === "prose") return { kind: "prose", html: marked.parse(seg.text, { async: false }) };
+    if (seg.kind === "prose") return { kind: "prose", html: renderProse(seg.text) };
     const block = seg.block;
     const pointer = "pointer" in block ? resolvePointer(block.pointer, dirname(entry.file)) : undefined;
     if (block.type === "timeline") return { kind: "block", block, timeline: readTimeline(block.path, dirname(entry.file)) };

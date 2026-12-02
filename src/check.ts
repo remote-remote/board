@@ -3,14 +3,18 @@ import { dirname, resolve } from "node:path";
 import { parseBoard, type Issue, type ParsedBoard } from "./blocks.ts";
 import { mermaidError } from "./mermaid.ts";
 import { resolvePointer } from "./pointers.ts";
+import { rawHtmlIssues } from "./prose.ts";
 import { readTimeline } from "./timeline.ts";
 
-/** Parses a board and checks that every pointer and timeline resolves and every diagram parses. These issues go to the agent, never the user. */
+/** Parses a board and checks that prose holds no raw HTML, every pointer and timeline resolves, and every diagram parses. These issues go to the agent, never the user. */
 export async function checkBoard(src: string, file: string): Promise<ParsedBoard> {
   const board = parseBoard(src);
   const baseDir = dirname(resolve(file));
   for (const seg of board.segments) {
-    if (seg.kind !== "block") continue;
+    if (seg.kind === "prose") {
+      board.issues.push(...rawHtmlIssues(seg.text, seg.line));
+      continue;
+    }
     if (seg.block.type === "mermaid") {
       const err = await mermaidError(seg.block.source, seg.block.sourceLine);
       if (err) board.issues.push({ line: err.line, block: seg.block.id, message: `Mermaid: ${err.message}` });

@@ -1,0 +1,46 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { checkBoard } from "../src/check.ts";
+import { renderProse } from "../src/prose.ts";
+
+const fence = "```";
+const check = async (src: string) => (await checkBoard(src, join("/tmp", "board.md"))).issues.map((i) => `${i.line}: ${i.message}`);
+
+describe("renderProse", () => {
+  it("escapes raw HTML blocks and inline tags", () => {
+    const html = renderProse("Some <b>bold</b> text.\n\n<script>alert(1)</script>\n\n<style>body { display: none }</style>\n\n<div>unclosed");
+    expect(html).not.toMatch(/<(b|script|style|div)\b/);
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).toContain("&lt;style&gt;body { display: none }&lt;/style&gt;");
+    expect(html).toContain("Some &lt;b&gt;bold&lt;/b&gt; text.");
+    expect(html).toContain("&lt;div&gt;unclosed");
+  });
+
+  it("escapes attributes that would run script", () => {
+    expect(renderProse('<img src=x onerror="alert(1)">')).not.toContain("<img");
+  });
+
+  it("keeps markdown, code spans, fenced code, and autolinks as before", () => {
+    const html = renderProse(`**bold** and \`<kbd>\`\n\n${fence}html\n<p>x</p>\n${fence}\n\n<https://example.com>`);
+    expect(html).toContain("<strong>bold</strong>");
+    expect(html).toContain("<code>&lt;kbd&gt;</code>");
+    expect(html).toContain("&lt;p&gt;x&lt;/p&gt;");
+    expect(html).toContain('<a href="https://example.com">https://example.com</a>');
+  });
+});
+
+describe("raw HTML check", () => {
+  it("reports each raw HTML tag in prose at its board line", async () => {
+    const src = ["# Board", "", "Text with <b>bold</b>.", "", `${fence}decision id=d`, "question: Q?", "options:", "  - a: A", "  - b: B", fence, "", "<script>alert(1)</script>"].join("\n");
+    expect(await check(src)).toEqual([
+      expect.stringMatching(/^3: Raw HTML in prose: <b>/),
+      expect.stringMatching(/^3: Raw HTML in prose: <\/b>/),
+      expect.stringMatching(/^12: Raw HTML in prose: <script>/),
+    ]);
+  });
+
+  it("accepts HTML inside code spans, fenced code, and html blocks", async () => {
+    const src = `Use \`<br>\` here.\n\n${fence}html\n<p>x</p>\n${fence}\n\n${fence}html title="Card"\n<div>mockup</div>\n${fence}\n\n<https://example.com>`;
+    expect(await check(src)).toEqual([]);
+  });
+});
