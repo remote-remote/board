@@ -73,6 +73,8 @@ describe("mermaid syntax check", () => {
     expect(await check(journey)).toEqual([expect.stringMatching(/^6: Mermaid: Parse error on line 6:/)]);
     const timeline = [`${fence}mermaid`, "timeline", "  title x", "  2002 : a", "  ::::", "  2004 : b", fence].join("\n");
     expect(await check(timeline)).toEqual([expect.stringMatching(/^5: Mermaid: Parse error on line 5:/)]);
+    const openShape = (open: string) => [`${fence}mermaid`, "flowchart TD", `  a --> b${open}`, "  c --> d", "  d --> e", fence].join("\n");
+    for (const open of ["[", "(", "{"]) expect(await check(openShape(open))).toEqual([expect.stringMatching(/^3: Mermaid: Parse error on line 3:/)]);
   });
 
   // The check skips a TypeError as a browser-only failure, so it would also hide a DOMPurify the stub never reached.

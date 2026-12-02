@@ -52,9 +52,10 @@ export async function mermaidError(source: string, firstLine: number): Promise<{
     const toBoard = (n: number) => firstLine - 1 + (lines[Math.min(n, lines.length) - 1]?.line ?? 1);
     const raw = e instanceof Error ? e.message : String(e);
     // Jison grammars put the offending token's start in `hash.loc`; their message names the line the lexer stopped on, which can be later.
-    const at = (e as { hash?: { loc?: { first_line: number; last_line: number; first_column: number } } }).hash?.loc;
-    // Some grammars start the token at the line break before it, so nothing of it shows on its first line.
-    const startsAtLineEnd = at && at.last_line > at.first_line && lines[at.first_line - 1]?.text.slice(at.first_column).trim() === "";
+    const hash = (e as { hash?: { text?: string; loc?: { first_line: number; last_line: number; first_column: number } } }).hash;
+    const at = hash?.loc;
+    // Some grammars start the token at the line break before it, so nothing of it shows on its first line. An end-of-input or newline token has no text to show and stays where it starts.
+    const startsAtLineEnd = at && hash.text?.trim() && at.last_line > at.first_line && lines[at.first_line - 1]?.text.slice(at.first_column).trim() === "";
     const loc = startsAtLineEnd ? at.last_line : at?.first_line;
     // Only a parser error names a line. Other errors can quote the source, whose own text may read "line N".
     const position = /^(Parse error on line|Parsing failed:|Lexical error on line)/.test(raw) ? /\berror on line (\d+)/g : undefined;
