@@ -5,7 +5,7 @@ description: Post decisions, choices, approvals, or open questions for the user 
 
 # Posting decisions to the board
 
-Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
+Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML outside an `html` block. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
 
 Then run `board wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `board ack <id>...`. Run `board wait` again while blocks stay open.
 
@@ -61,6 +61,21 @@ flowchart LR
 The body is Mermaid source, written as Mermaid expects, not as `key: value` lines. The fence line takes an optional `title=`. A diagram has no answer and needs no `id`.
 
 Draw one when the point is a shape the reader would otherwise rebuild from prose: a flow with branches, a sequence between parties, dependencies, or states. Keep it to the nodes the decision turns on. Do not draw a list, a single step, or a diagram that repeats the prose next to it. `board ask` does not check Mermaid syntax, and a parse error shows the user an error box in place of the diagram. Stick to diagram types you write reliably, such as `flowchart`, `sequenceDiagram`, and `stateDiagram-v2`, and quote node labels that contain brackets or parentheses.
+
+## Mockups
+
+````
+```html title="Settings card, after"
+<style>.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; }</style>
+<div class="card"><h3>Notifications</h3><label><input type="checkbox" checked> Daily digest</label></div>
+```
+````
+
+The body is raw HTML, rendered in a sandboxed frame sized to its content. The fence line takes an optional `title=`. It has no answer and needs no `id`. Ask about it in an answer block next to it.
+
+Use one only when the decision turns on how something looks: a layout, a component state, or a before and after. Everything else has a block: options go in `decision`, a sequence in `mermaid`, code in `file` or `diff`, and prose in markdown. A mockup costs many more tokens than the blocks, so keep it to the part the decision is about, not a whole page.
+
+The frame loads nothing from the network, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses a `src`, `href` on a `<link>`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)`, and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
 
 ## Evidence
 
