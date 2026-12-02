@@ -297,7 +297,7 @@ function parseRaw(raw: RawBlock, id: string | undefined, fields: Record<string, 
 }
 
 /** A resource the browser would fetch: a src or link href, a CSS url(), or an @import. A plain link is not a load. */
-const NETWORK_LOAD = /<(?:script|link|img|iframe|source|video|audio|embed|object)\b[^>]*?\b(?:src|href|data)\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|url\(\s*["']?(?:https?:)?\/\/[^\s"')]*|@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/[^\s"';)]*/i;
+const NETWORK_LOAD = /<(?:script|link|img|iframe|source|video|audio|embed|object|image|use|input)\b[^>]*?(?<![\w-])(?:src|srcset|href|data|poster)\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|<[a-z][\w-]*\b[^>]*?(?<![\w-])background\s*=\s*["']?(?:https?:)?\/\/[^\s"'>]*|url\(\s*["']?(?:https?:)?\/\/[^\s"')]*|@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/[^\s"';)]*/i;
 
 const FIELD_LINE = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/;
 const ITEM_LINE = /^\s*-(?:\s+(.*))?$/;
