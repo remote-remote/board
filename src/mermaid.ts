@@ -6,6 +6,7 @@ let loaded: Promise<Mermaid> | undefined;
  * Mermaid's own parser runs in Node, except that some diagram types pass labels through
  * DOMPurify, which has no window here. The check only parses, so a no-op sanitizer is enough.
  * `dompurify` is a direct dependency at Mermaid's version, so this is the instance Mermaid imports.
+ * A sequence diagram `box` also asks `window.CSS` whether its first word is a color, see `withWindow`.
  */
 function loadMermaid(): Promise<Mermaid> {
   loaded ??= (async () => {
@@ -16,6 +17,25 @@ function loadMermaid(): Promise<Mermaid> {
   return loaded;
 }
 
+const windowStub = { CSS: { supports: () => true } };
+let parsing = 0;
+
+/**
+ * Runs a parse with a `window` that answers `CSS.supports`, the one browser global a grammar reads.
+ * The answer only decides whether a box's first word is its color or part of its title, not whether
+ * the source parses. The stub is gone once no parse is running, so nothing else mistakes Node for a browser.
+ */
+async function withWindow<T>(parse: () => Promise<T>): Promise<T> {
+  const g = globalThis as { window?: unknown };
+  if (g.window === undefined) g.window = windowStub;
+  parsing++;
+  try {
+    return await parse();
+  } finally {
+    if (--parsing === 0 && g.window === windowStub) delete g.window;
+  }
+}
+
 /**
  * Parses diagram source with the Mermaid the page renders with. Returns the first syntax error,
  * with its line in the board file, or undefined when the source parses.
@@ -23,7 +43,7 @@ function loadMermaid(): Promise<Mermaid> {
 export async function mermaidError(source: string, firstLine: number): Promise<{ line: number; message: string } | undefined> {
   const mermaid = await loadMermaid();
   try {
-    await mermaid.parse(source);
+    await withWindow(() => mermaid.parse(source));
     return undefined;
   } catch (e) {
     // A TypeError or ReferenceError means the parser reached for something only a browser has, not that the diagram is wrong.
