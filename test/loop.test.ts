@@ -101,6 +101,27 @@ describe("answer loop", () => {
     }
   });
 
+  it("sends a skipped decision as an empty answer that board wait prints as (no answer)", async () => {
+    const board = join(dir, "board.md");
+    writeFileSync(board, `${fence}decision id=d\nquestion: Pick one?\noptions:\n  - a: A\n  - b: B\n${fence}\n`);
+    const entry = registerBoard(board, "s1", dir);
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (path: string, body: unknown) => fetch(base + path, { method: "POST", body: JSON.stringify(body) });
+    try {
+      await post("/api/queue", { board: entry.id, block: "d", value: "", note: "not yet", hash: blockSeg("d").block.hash });
+      expect(blockSeg("d").state).toBe("queued");
+      await post("/api/send", {});
+      expect(readAnswers("s1")).toMatchObject([{ block: "d", type: "decision", value: "", note: "not yet" }]);
+      expect(blockSeg("d").state).toBe("sent");
+    } finally {
+      server.close();
+    }
+    const out = execFileSync("node", ["--no-warnings", join(import.meta.dirname, "../src/cli.ts"), "wait", "--session", "s1", "--timeout", "1s"], { encoding: "utf8" });
+    expect(out).toMatch(/board\.md#d decision: \(no answer\) \(note: not yet\)\n/);
+  });
+
   it("passes a mermaid block through the view with no answer state, and serves the renderer", async () => {
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}mermaid\ngraph TD\n  a --> b\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);

@@ -40,13 +40,13 @@ const APPROVE = { yes: "Approve", no: "Reject", change: "Request changes" };
 
 function valueLabel(block, value) {
   if (value == null) return "";
+  if (value === "") return "Skipped";
   if (block.type === "decision") return block.options.find((o) => o.key === value)?.label ?? value;
   if (block.type === "checklist") {
     const labels = value.map((k) => block.items.find((o) => o.key === k)?.label ?? k);
     return labels.length ? labels.join(", ") : "none selected";
   }
   if (block.type === "approve") return APPROVE[value] ?? value;
-  if (block.type === "question" && value === "") return "Skipped";
   return value;
 }
 
@@ -115,7 +115,8 @@ function controls(key, seg, d) {
           <span class="opt-text"><span class="opt-label">${esc(o.label)}${o.recommended ? recommended : ""}</span>
           ${o.note ? `<span class="opt-note">${esc(o.note)}</span>` : ""}</span></button>`,
       )
-      .join("")}</div>`;
+      .join("")}</div>
+      <button class="btn secondary sm skip ${qv === "" ? "is-selected" : ""}" data-action="pick" data-key="${esc(key)}" data-value="">Skip</button>`;
   }
   if (b.type === "checklist") {
     const checks = d.checks ?? new Set(qv ?? seg.answer?.value ?? b.items.filter((i) => i.recommended).map((i) => i.key));
