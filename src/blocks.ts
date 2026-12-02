@@ -6,10 +6,10 @@ export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as cons
 
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type PointerType = (typeof POINTER_TYPES)[number];
-export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html";
+export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline";
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html"]);
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline"]);
 
 export function isAnswerType(type: string): type is AnswerType {
   return (ANSWER_TYPES as readonly string[]).includes(type);
@@ -73,6 +73,7 @@ export type Block = Base &
     | { type: "evidence"; claim: string; evidence: Evidence }
     | { type: "mermaid"; title?: string; source: string }
     | { type: "html"; title?: string; html: string }
+    | { type: "timeline"; title?: string; path: string }
   );
 
 export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
@@ -158,6 +159,7 @@ const FIELDS: Record<BlockType, { required: string[]; optional: string[] }> = {
   evidence: { required: ["claim", "kind"], optional: ["source"] },
   mermaid: { required: [], optional: ["title"] },
   html: { required: [], optional: ["title"] },
+  timeline: { required: ["path"], optional: ["title"] },
 };
 
 export function parseBoard(src: string): ParsedBoard {
@@ -275,6 +277,9 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
       if (ev) block = { ...base, type: "evidence", claim: str("claim")!, evidence: ev };
       break;
     }
+    case "timeline":
+      block = { ...base, type: "timeline", title: str("title"), path: str("path")! };
+      break;
   }
   return issues.length ? { issues } : { block, issues };
 }
