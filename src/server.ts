@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
 import { isAnswerType } from "./blocks.ts";
@@ -9,6 +10,19 @@ import { listBoards, queueKey, removeBoard, sendQueued, setQueued, type AnswerVa
 const WEB = join(import.meta.dirname, "..", "web");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 const POLL_MS = 500;
+/** Third-party browser files, served from node_modules so the page works offline. */
+const VENDOR: Record<string, string> = { "mermaid.min.js": "mermaid/dist/mermaid.min.js" };
+const vendorCache = new Map<string, { content: Buffer; etag: string }>();
+
+function vendorFile(name: string) {
+  let hit = vendorCache.get(name);
+  if (!hit) {
+    const content = readFileSync(createRequire(import.meta.url).resolve(VENDOR[name]));
+    hit = { content, etag: etag(content) };
+    vendorCache.set(name, hit);
+  }
+  return hit;
+}
 
 export function serve(port: number) {
   const clients = new Set<ServerResponse>();
@@ -71,6 +85,17 @@ export function serve(port: number) {
         removeBoard(b.board);
         refresh();
         return json(res, 200, { ok: true });
+      }
+      if (req.method === "GET" && url.pathname.startsWith("/vendor/")) {
+        const name = url.pathname.slice("/vendor/".length);
+        if (!Object.hasOwn(VENDOR, name)) return json(res, 404, { error: "not found" });
+        const { content, etag } = vendorFile(name);
+        if (req.headers["if-none-match"] === etag) {
+          res.writeHead(304, { etag });
+          return res.end();
+        }
+        res.writeHead(200, { "content-type": TYPES[extname(name)], etag });
+        return res.end(content);
       }
       if (req.method === "GET") {
         const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1);

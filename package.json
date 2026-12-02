@@ -12,7 +12,8 @@
     "serve": "node src/cli.ts serve"
   },
   "dependencies": {
-    "marked": "^18.3.0"
+    "marked": "^18.3.0",
+    "mermaid": "^12.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
