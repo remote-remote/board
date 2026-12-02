@@ -58,7 +58,7 @@ async function main(argv: string[]) {
     case "ask": {
       if (args.length !== 1) return fail(`usage: board ${cmd} <file.md>`);
       const file = args[0];
-      const board = checkFile(file);
+      const board = await checkFile(file);
       if (board.issues.length) {
         console.error(formatIssues(file, board.issues));
         return fail(`${board.issues.length} problem(s); fix them and run board ${cmd} again`);

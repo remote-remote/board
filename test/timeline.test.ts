@@ -32,8 +32,8 @@ describe("timeline block", () => {
     expect(parseBoard(`${fence}timeline\n${fence}`).issues.map((i) => i.message)).toEqual(["`timeline` needs `path`"]);
   });
 
-  it("reports a missing directory at check time", () => {
-    const issues = checkBoard(`${fence}timeline path=nope\n${fence}`, join(dir, "board.md")).issues;
+  it("reports a missing directory at check time", async () => {
+    const issues = (await checkBoard(`${fence}timeline path=nope\n${fence}`, join(dir, "board.md"))).issues;
     expect(issues.map((i) => i.message)).toEqual([expect.stringMatching(/^no such directory: .*nope$/)]);
   });
 });
