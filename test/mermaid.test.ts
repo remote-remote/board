@@ -35,6 +35,16 @@ describe("mermaid syntax check", () => {
     expect(await check(src)).toEqual([expect.stringMatching(/^11: Mermaid: /)]);
   });
 
+  it("counts lines past an init directive", async () => {
+    const src = [`${fence}mermaid`, '%%{init: {"theme":"dark"}}%%', "sequenceDiagram", "  A->>B: hi", "  A->>: oops", fence].join("\n");
+    expect(await check(src)).toEqual([expect.stringMatching(/^5: Mermaid: Parse error on line 5:/)]);
+  });
+
+  it("counts lines past an init directive that spans lines", async () => {
+    const src = [`${fence}mermaid`, "%%{", '  init: {"theme":"dark"}', "}%%", "%% a comment", "sequenceDiagram", "  A->>B: hi", "  A->>: oops", fence].join("\n");
+    expect(await check(src)).toEqual([expect.stringMatching(/^8: Mermaid: Parse error on line 8:/)]);
+  });
+
   it("reports an unknown diagram type on its first line", async () => {
     expect(await check(`${fence}mermaid\n%% note\nflowchat TD\n  a --> b\n${fence}\n`)).toEqual([expect.stringMatching(/^3: Mermaid: No diagram type detected/)]);
   });

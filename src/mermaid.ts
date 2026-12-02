@@ -47,10 +47,13 @@ export async function mermaidError(source: string, firstLine: number): Promise<{
   }
 }
 
+// Mermaid's own `directiveRegex`: a `%%{init: ...}%%` directive, which may span lines.
+const directive = /%{2}{\s*(?:(\w+)\s*:|(\w+))\s*(?:(\w+)|((?:(?!}%{2}).|\r?\n)*))?\s*(?:}%{2})?/gi;
+
 /**
- * Mermaid drops a leading `---` front matter block, `%%` comment lines (and blank lines just
- * before them), and blank lines at the start before it parses, and its errors count lines in
- * what is left. Returns the source line of each line Mermaid parses.
+ * Mermaid drops a leading `---` front matter block, `%%{...}%%` directives, `%%` comment lines
+ * (and blank lines just before them), and blank lines at the start before it parses, and its
+ * errors count lines in what is left. Returns the source line of each line Mermaid parses.
  */
 function parsedLines(source: string): number[] {
   const src = source.split("\n");
@@ -59,15 +62,20 @@ function parsedLines(source: string): number[] {
     const end = src.findIndex((l, j) => j > 0 && l.trim() === "---");
     if (end > 0) i = end + 1;
   }
-  const kept: number[] = [];
-  for (; i < src.length; i++) {
-    const text = src[i];
+  // Removing a directive joins the lines it spanned; a NUL per swallowed newline keeps the source line count.
+  const rest = src.slice(i).join("\n").replace(directive, (m) => "\0".repeat(m.split("\n").length - 1));
+  const kept: { line: number; blank: boolean }[] = [];
+  for (const marked of rest.split("\n")) {
+    const line = i + 1;
+    i += marked.split("\0").length;
+    const text = marked.replaceAll("\0", "");
     if (/^\s*%%(?!{)./.test(text)) {
-      while (kept.length && src[kept.at(-1)! - 1].trim() === "") kept.pop();
+      while (kept.at(-1)?.blank) kept.pop();
       continue;
     }
-    if (kept.length === 0 && text.trim() === "") continue;
-    kept.push(i + 1);
+    const blank = text.trim() === "";
+    if (kept.length === 0 && blank) continue;
+    kept.push({ line, blank });
   }
-  return kept;
+  return kept.map((k) => k.line);
 }
