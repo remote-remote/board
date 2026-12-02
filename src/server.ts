@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join } from "node:path";
 import { isAnswerType } from "./blocks.ts";
 import { buildView, type View } from "./model.ts";
-import { listBoards, queueKey, removeBoard, sendQueued, setQueued, type AnswerValue } from "./store.ts";
+import { dismissBoard, listBoards, queueKey, sendQueued, setQueued, type AnswerValue } from "./store.ts";
 
 const WEB = join(import.meta.dirname, "..", "web");
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
@@ -82,9 +82,9 @@ export function serve(port: number) {
       }
       if (req.method === "POST" && url.pathname === "/api/dismiss") {
         const b = (await body(req)) as { board: string };
-        removeBoard(b.board);
+        const dismissed = dismissBoard(b.board);
         refresh();
-        return json(res, 200, { ok: true });
+        return json(res, 200, { ok: true, dismissed });
       }
       if (req.method === "GET" && url.pathname.startsWith("/vendor/")) {
         const name = url.pathname.slice("/vendor/".length);

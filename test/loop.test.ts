@@ -7,7 +7,7 @@ import { checkFile } from "../src/check.ts";
 import { buildView, type ViewSegment } from "../src/model.ts";
 import type { AddressInfo } from "node:net";
 import { serve } from "../src/server.ts";
-import { ack, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
+import { ack, dismissBoard, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
 
 const fence = "```";
 let dir: string;
@@ -121,6 +121,33 @@ describe("answer loop", () => {
       expect(await res.text()).toContain("mermaid");
       const again = await fetch(base + "/vendor/mermaid.min.js", { headers: { "if-none-match": res.headers.get("etag")! } });
       expect(again.status).toBe(304);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("drops a dismissed board's queued answers and keeps other boards' answers", async () => {
+    const a = join(dir, "a.md");
+    const b = join(dir, "b.md");
+    for (const f of [a, b]) writeFileSync(f, `${fence}question id=q\nquestion: Q?\n${fence}\n`);
+    const ea = registerBoard(a, "s1", dir);
+    const eb = registerBoard(b, "s1", dir);
+    for (const e of [ea, eb]) setQueued({ board: e.id, block: "q", value: "x", hash: "h", queuedAt: "" });
+
+    expect(dismissBoard(ea.id)).toBe(true);
+    expect(listBoards().map((e) => e.id)).toEqual([eb.id]);
+    expect(Object.values(readQueue()).map((q) => q.board)).toEqual([eb.id]);
+    expect(buildView().queued).toBe(1);
+    expect(dismissBoard(ea.id)).toBe(false);
+
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const res = await fetch(base + "/api/dismiss", { method: "POST", body: JSON.stringify({ board: eb.id }) });
+      expect(await res.json()).toEqual({ ok: true, dismissed: true });
+      expect(listBoards()).toEqual([]);
+      expect(readQueue()).toEqual({});
     } finally {
       server.close();
     }

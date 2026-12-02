@@ -8,6 +8,7 @@ import { serve } from "./server.ts";
 import {
   ack,
   boardId,
+  dismissBoard,
   endSession,
   home,
   listBoards,
@@ -17,7 +18,6 @@ import {
   readCursor,
   readQueue,
   registerBoard,
-  removeBoard,
   sessionFrom,
   writeCursor,
   type Answer,
@@ -126,7 +126,7 @@ async function main(argv: string[]) {
       return console.log("session marked ended");
     case "dismiss":
       if (args.length !== 1) return fail("usage: board dismiss <file.md>");
-      return console.log(removeBoard(boardId(args[0])) ? "dismissed" : "not posted");
+      return console.log((await dismiss(boardId(args[0]))) ? "dismissed" : "not posted");
     case "serve":
       serve(port());
       return;
@@ -170,6 +170,14 @@ async function ping(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Goes through a running server, which otherwise owns queue.json. */
+async function dismiss(id: string): Promise<boolean> {
+  if (!(await ping())) return dismissBoard(id);
+  const r = await fetch(`http://127.0.0.1:${port()}/api/dismiss`, { method: "POST", body: JSON.stringify({ board: id }) });
+  if (!r.ok) throw new Error(`dismiss failed: ${await r.text()}`);
+  return ((await r.json()) as { dismissed: boolean }).dismissed;
 }
 
 async function ensureServer() {
