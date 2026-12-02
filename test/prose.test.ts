@@ -48,6 +48,27 @@ describe("raw HTML check", () => {
     ]);
   });
 
+  it("reports a raw tag at its own line when the same tag appears earlier escaped or in a link", async () => {
+    expect(await check("Write \\<b> literally.\n\nThen <b>x</b>")).toEqual([
+      expect.stringMatching(/^3: Raw HTML in prose: <b>/),
+      expect.stringMatching(/^3: Raw HTML in prose: <\/b>/),
+    ]);
+    expect(await check("[link](http://a.com/<b>)\nmore <b>z</b>")).toEqual([
+      expect.stringMatching(/^2: Raw HTML in prose: <b>/),
+      expect.stringMatching(/^2: Raw HTML in prose: <\/b>/),
+    ]);
+  });
+
+  it("reports raw tags inside lists and tables at their lines", async () => {
+    const src = ["- `<i>` item", "- <i>raw</i>", "", "| a | b |", "| - | - |", "| `<u>` | <u>c</u> |"].join("\n");
+    expect(await check(src)).toEqual([
+      expect.stringMatching(/^2: Raw HTML in prose: <i>/),
+      expect.stringMatching(/^2: Raw HTML in prose: <\/i>/),
+      expect.stringMatching(/^6: Raw HTML in prose: <u>/),
+      expect.stringMatching(/^6: Raw HTML in prose: <\/u>/),
+    ]);
+  });
+
   it("reports multi-line HTML inside a blockquote at the line where it starts", async () => {
     const src = ["# Board", "", "> Quote", ">", "> <div>", "> x", "> </div>"].join("\n");
     expect(await check(src)).toEqual([expect.stringMatching(/^5: Raw HTML in prose: <div>/)]);
