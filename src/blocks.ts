@@ -6,10 +6,10 @@ export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as cons
 
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type PointerType = (typeof POINTER_TYPES)[number];
-export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline" | "reply";
+export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline" | "cards" | "reply" | "view";
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline", "reply"]);
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline", "cards", "reply", "view"]);
 
 export function isAnswerType(type: string): type is AnswerType {
   return (ANSWER_TYPES as readonly string[]).includes(type);
@@ -78,14 +78,20 @@ export type Block = Base &
     | { type: "mermaid"; title?: string; source: string; /** 1-based line of the source's first line. */ sourceLine: number }
     | { type: "html"; title?: string; html: string; /** A file to read the markup from, in place of a body. The view fills `html` from it. */ path?: string }
     | { type: "timeline"; title?: string; path: string }
+    /** The active and review items of a timeline directory, as cards with their task tab's headline. */
+    | { type: "cards"; title?: string; path: string }
     /** The agent's replies to a message the user sent from the page, which the page shows on that message's row. */
     | { type: "reply"; to: string }
+    /** Starts a view: the page shows a board with views as inner tabs, each running to the next marker. */
+    | { type: "view"; name: string }
   );
 
 export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
 
 export interface ParsedBoard {
   title?: string;
+  /** What the board's session is doing now, from the frontmatter. */
+  headline?: string;
   segments: ParsedSegment[];
   issues: Issue[];
 }
@@ -183,7 +189,9 @@ export const BLOCK_FIELDS: Record<BlockType, { raw?: true; fields: Record<string
   mermaid: { raw: true, fields: { title: text } },
   html: { raw: true, fields: { title: text, path: text } },
   timeline: { fields: { path: requiredText, title: text } },
+  cards: { fields: { path: requiredText, title: text } },
   reply: { fields: { to: requiredText } },
+  view: { fields: { name: requiredText } },
 };
 
 /** Fields every non-raw block takes. */
@@ -211,10 +219,32 @@ function checkFields(type: BlockType, fields: Record<string, unknown>, lineOf: (
   }
 }
 
-export function parseBoard(src: string): ParsedBoard {
+/** Frontmatter: `---` on the first line, `key: value` lines, then `---`. */
+export const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
+const FRONT_KEYS = new Set(["headline"]);
+
+function readFrontmatter(src: string, issues: Issue[]): { fields: Record<string, string>; rest: string } {
+  const m = src.startsWith("---") ? FRONTMATTER.exec(src) : null;
+  if (!m || m.index !== 0) return { fields: {}, rest: src };
+  const fields: Record<string, string> = {};
+  m[1].split(/\r?\n/).forEach((l, k) => {
+    if (!l.trim()) return;
+    const line = k + 2;
+    const kv = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/.exec(l);
+    if (!kv) issues.push({ line, message: "frontmatter lines are `key: value`" });
+    else if (!FRONT_KEYS.has(kv[1])) issues.push({ line, message: `unknown frontmatter key \`${kv[1]}\`; the known one is \`headline\`` });
+    else fields[kv[1]] = (kv[2] ?? "").trim();
+  });
+  // Blank lines keep the frontmatter's place, so every line number below it stays true.
+  return { fields, rest: "\n".repeat(m[0].split("\n").length - 1) + src.slice(m[0].length) };
+}
+
+export function parseBoard(text: string): ParsedBoard {
   const issues: Issue[] = [];
+  const { fields: front, rest: src } = readFrontmatter(text, issues);
   const segments: ParsedSegment[] = [];
   const seen = new Map<string, number>();
+  const views = new Map<string, number>();
   let title: string | undefined;
 
   for (const seg of scan(src)) {
@@ -234,9 +264,17 @@ export function parseBoard(src: string): ParsedBoard {
       }
       seen.set(block.id, block.line);
     }
+    if (block.type === "view") {
+      const prev = views.get(block.name);
+      if (prev !== undefined) {
+        issues.push({ line: block.line, message: `duplicate view \`${block.name}\`, first used on line ${prev}` });
+        continue;
+      }
+      views.set(block.name, block.line);
+    }
     segments.push({ kind: "block", block });
   }
-  return { title, segments, issues };
+  return { title, headline: front.headline || undefined, segments, issues };
 }
 
 export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
@@ -329,9 +367,15 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
     case "timeline":
       block = { ...base, type: "timeline", title: str("title"), path: str("path")! };
       break;
+    case "cards":
+      block = { ...base, type: "cards", title: str("title"), path: str("path")! };
+      break;
     case "reply":
       if (!replies.length) at("`reply` needs `replies:`, the lines to show on the message");
       block = { ...base, type: "reply", to: str("to")! };
+      break;
+    case "view":
+      block = { ...base, type: "view", name: str("name")! };
       break;
   }
   return issues.length ? { issues } : { block, issues };

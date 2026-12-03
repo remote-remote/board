@@ -4,7 +4,7 @@ import { basename, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { scan } from "./blocks.ts";
 import { checkFile, formatIssues } from "./check.ts";
-import { removeBlocks, setOutcome } from "./edit.ts";
+import { removeBlocks, setHeadline, setOutcome } from "./edit.ts";
 import { buildBoard, buildView, tabTaken } from "./model.ts";
 import { serve } from "./server.ts";
 import {
@@ -37,6 +37,8 @@ const HELP = `board: a decision board for agent sessions
                                  answer before it settled into its block
   board remove <file.md> <block-id>...
                                  delete blocks from a board file
+  board headline <file.md> <text>
+                                 set what the board's session is doing now
   board status [--all]           list this session's boards and block states
   board end                      mark this session ended
   board dismiss <file.md>        remove a board from the page
@@ -164,6 +166,16 @@ async function main(argv: string[]) {
       console.log(`removed ${blocks.join(", ")} from ${basename(file)}`);
       if (!scan(out).some((s) => s.kind === "block")) console.log(`No blocks left. Run \`board dismiss ${file}\` when the board is done.`);
       return;
+    }
+    case "headline": {
+      const [file, ...words] = args;
+      if (!file || !words.length) return fail("usage: board headline <file.md> <text>");
+      try {
+        writeFileSync(file, setHeadline(readFileSync(file, "utf8"), words.join(" ")));
+      } catch (e) {
+        return fail(`${file}: ${(e as Error).message}; nothing written`);
+      }
+      return console.log(`set the headline of ${basename(file)}`);
     }
     case "serve":
       serve(port()).on("error", (e: NodeJS.ErrnoException) => {

@@ -419,11 +419,17 @@ function prLabel(it) {
   return it.prUrl ? `<a class="tl-pr" href="${esc(it.prUrl)}" target="_blank" rel="noopener noreferrer">${esc(it.pr)}</a>` : `<span class="tl-pr">${esc(it.pr)}</span>`;
 }
 
+// An open item's title links to its task's tab while that tab is live; the page re-renders as tabs come and go.
+function titleLabel(it) {
+  const tab = it.tab && view.tabs.find((t) => t.name === it.tab && !t.ended);
+  return tab ? `<a class="tl-title" href="#board-${esc(tab.id)}">${esc(it.title)}</a>` : `<span class="tl-title">${esc(it.title)}</span>`;
+}
+
 function timelineRow(key, it) {
   const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
   const k = `${key}/${it.state}/${it.id}`;
   return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${openDetails.has(k) ? "open" : ""}>
-    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span><span class="tl-title">${esc(it.title)}</span>${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
+    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
     <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${paras}</div></details>`;
 }
 
@@ -447,17 +453,64 @@ function timelineView(boardId, seg) {
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
 }
 
+/** Running work as cards: each shows its item's state and its task tab's headline, and links to the tab while it is live. */
+function cardsView(seg) {
+  const b = seg.block;
+  const t = seg.timeline;
+  const head = b.title ? `<figcaption>${esc(b.title)}</figcaption>` : "";
+  if (!t?.ok) return `<figure class="block cards">${head}<div class="ptr-err">Cannot show the cards: ${esc(t?.error ?? "not read")}</div>${replies(b)}</figure>`;
+  const card = (it) => {
+    const tab = it.tab && view.tabs.find((x) => x.name === it.tab && !x.ended);
+    const state = it.held ? "paused" : it.state === "review" ? `in review${it.pr ? ` ${it.pr}` : ""}` : "active";
+    const line = tab?.headline
+      ? `<p class="card-headline">${esc(tab.headline)}</p>`
+      : `<p class="card-headline muted">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
+    return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">
+      <div class="card-top">${titleLabel(it)}<span class="card-state">${esc(state)}</span></div>
+      ${it.tag ? `<div class="card-meta">${esc(it.tag)}</div>` : ""}${line}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}</div>`;
+  };
+  const body = t.items.length ? `<div class="card-grid">${t.items.map(card).join("")}</div>` : `<p class="muted">Nothing running.</p>`;
+  return `<figure class="block cards">${head}${body}${replies(b)}</figure>`;
+}
+
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
   if (b.type === "reply") return ""; // shown on its message's row
+  if (b.type === "view") return ""; // drawn as the board's inner tabs
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
+  if (b.type === "cards") return cardsView(seg);
   if (b.type === "mermaid") return diagramView(b);
   if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, `${boardId}/${b.id ?? b.path ?? "#" + i}`, b, seg.error);
   if (b.type === "evidence") {
     return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
   }
   return `<div class="block pointer">${pointerView(key, b, seg.pointer)}${replies(b)}</div>`;
+}
+
+const VIEW_KEY = "board-views";
+/** The view the user last picked on each board, kept in this browser. */
+const pickedViews = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+
+/** Lays out a board's segments: what comes before its first view marker shows above the inner tabs, and each view runs to the next marker. */
+function viewsBody(bd, parts) {
+  const marks = bd.segments.flatMap((s, i) => (s.kind === "block" && s.block.type === "view" ? [i] : []));
+  if (!marks.length) return parts.join("");
+  const views = marks.map((m, k) => {
+    const [from, to] = [m + 1, marks[k + 1] ?? parts.length];
+    const waiting = bd.segments.slice(from, to).filter((s) => s.state === "open" || s.state === "changed").length;
+    return { name: bd.segments[m].block.name, from, to, waiting };
+  });
+  const shown = views.some((v) => v.name === pickedViews[bd.id]) ? pickedViews[bd.id] : views[0].name;
+  const bar = `<nav class="views" role="tablist">${views
+    .map((v) => {
+      const on = v.name === shown;
+      const count = v.waiting ? `<span class="tab-count" title="${v.waiting} waiting on you">${v.waiting}</span>` : "";
+      return `<button class="view-pick ${on ? "is-selected" : ""}" role="tab" aria-selected="${on}" data-action="pick-view" data-key="${esc(bd.id)}" data-value="${esc(v.name)}">${esc(v.name)}${count}</button>`;
+    })
+    .join("")}</nav>`;
+  const sections = views.map((v) => `<section class="view" role="tabpanel" ${v.name === shown ? "" : "hidden"}>${parts.slice(v.from, v.to).join("")}</section>`);
+  return parts.slice(0, marks[0]).join("") + bar + sections.join("");
 }
 
 function boardView(bd) {
@@ -470,24 +523,23 @@ function boardView(bd) {
     : "";
   // Answered blocks leave the flow for the sidebar, so the main column holds only what still needs the user.
   const aside = [];
-  const body = bd.missing
-    ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>`
-    : bd.segments
-        .map((seg, i) => {
-          if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
-          if (!seg.state) return infoBlock(bd.id, seg, i);
-          const html = answerBlock(bd.id, seg);
-          if (!isAnsweredRow(bd.id, seg)) return html;
-          aside.push(html);
-          return "";
-        })
-        .join("");
+  const parts = bd.missing
+    ? []
+    : bd.segments.map((seg, i) => {
+        if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
+        if (!seg.state) return infoBlock(bd.id, seg, i);
+        const html = answerBlock(bd.id, seg);
+        if (!isAnsweredRow(bd.id, seg)) return html;
+        aside.push(html);
+        return "";
+      });
+  const body = bd.missing ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>` : viewsBody(bd, parts);
   const msgs = messagesView(bd);
   const answered = aside.length ? `<h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}` : "";
   const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
   const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
   return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
-    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
+    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div>${bd.headline ? `<div class="board-headline">${esc(bd.headline)}</div>` : ""}<div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
     <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}</div>${side}</div>${msgs.composer}</article>`;
 }
@@ -682,6 +734,11 @@ root.addEventListener("click", async (e) => {
   if (!el || el.disabled) return;
   const key = el.dataset.key;
   const action = el.dataset.action;
+  if (action === "pick-view") {
+    pickedViews[key] = el.dataset.value;
+    localStorage.setItem(VIEW_KEY, JSON.stringify(pickedViews));
+    return render();
+  }
   if (action === "check") {
     const d = draft(key);
     el.checked ? d.checks.add(el.dataset.value) : d.checks.delete(el.dataset.value);

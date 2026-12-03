@@ -92,9 +92,19 @@ The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, 
 - `result:` or `reason:` shows next to the title.
 - `pr:` on a review item shows its PR: a number shows as `#N`, and an `http(s)` URL becomes a link.
 - `owner: user` tags the row "you", and `owner: retro` tags it "retro". Otherwise `repo:` tags it.
+- `task: <repo>/<handle>` on an active or review item links its title to the tab named `<repo> <handle>`, while that tab's session runs.
 - `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
+
+### `cards`
+
+````
+```cards path=../state/work title="Running"
+```
+````
+
+Shows each active and review item of a timeline directory as a card: its title, its state, its tag, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline.
 
 ## Display blocks
 
@@ -137,6 +147,15 @@ Use one only when the decision turns on how something looks: a layout, a compone
 
 The frame loads nothing from the network, whether the markup is in the body or the file, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)` (Inter), `var(--font-mono)` (JetBrains Mono), and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
 
+### `view`
+
+````
+```view name="Tasks"
+```
+````
+
+Splits one board into views, which the page shows as inner tabs. A view runs from its marker to the next one. Whatever comes before the first marker stays above the inner tabs on every view. Each `name=` must be unique in the file. A view's tab counts the blocks in it that wait on the user. Use views when one file serves several readings of the same work, such as a timeline and a set of task cards. A board without markers has no inner tabs.
+
 ### `evidence`
 
 ````
@@ -161,6 +180,18 @@ replies:
 ````
 
 `to:` is the message id. The page shows the replies on that message's row and draws nothing in place. Then `board ack` the message as you would an answer.
+
+## Headline
+
+A board can say in one line what its session is doing now. The page shows it under the board's title. Set it with `board headline <file.md> "<text>"`, which writes it into frontmatter at the top of the file and adds the frontmatter if the file has none:
+
+```
+---
+headline: Writing slice 2; waiting on you for the headline format
+---
+```
+
+Change it when your work moves on, such as when you start a slice, wait on the user, or open a PR. It never reopens a block. `headline` is the only frontmatter key.
 
 ## Other commands
 

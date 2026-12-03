@@ -27,6 +27,8 @@ export interface TimelineItem {
   pr?: string;
   /** Set only when `pr:` is an http(s) URL: `repo:` names a mailroom repo, not a GitHub one, so a bare number has no URL. */
   prUrl?: string;
+  /** On an active or review item, the board tab named by `task: <repo>/<handle>`: `<repo> <handle>`. */
+  tab?: string;
   note: string;
 }
 
@@ -114,6 +116,7 @@ function toItem(r: Read): TimelineItem {
     extra,
     held,
     ...(r.state === "review" ? prOf(r.fields.pr) : {}),
+    ...(r.state === "review" || r.state === "active" ? tabOf(r.fields.task) : {}),
     note: r.note,
   };
 }
@@ -125,4 +128,9 @@ function prOf(pr: string | undefined): { pr?: string; prUrl?: string } {
     return { pr: n ? `#${n}` : "PR", prUrl: pr };
   }
   return { pr: /^\d+$/.test(pr) ? `#${pr}` : pr };
+}
+
+function tabOf(task: string | undefined): { tab?: string } {
+  const m = /^([^/\s]+)\/([^/\s]+)$/.exec(task ?? "");
+  return m ? { tab: `${m[1]} ${m[2]}` } : {};
 }

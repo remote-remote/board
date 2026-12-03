@@ -1,4 +1,4 @@
-import { isAnswerType, parseBoard, scan, type RawBlock } from "./blocks.ts";
+import { FRONTMATTER, isAnswerType, parseBoard, scan, type RawBlock } from "./blocks.ts";
 
 /**
  * Edits to a board file that leave every other byte as it was. Lines keep their own terminators, so a file with CRLF
@@ -40,6 +40,27 @@ export function setOutcome(src: string, id: string, outcome: string): string {
   if (parsed.issues.filter((i) => i.block === id).length > before || block?.kind !== "block" || block.block.outcome !== text) {
     throw new Error(`outcome for \`${id}\` would not parse back as written; edit the file by hand`);
   }
+  return out;
+}
+
+/** Sets the frontmatter's `headline:`, adding the frontmatter when the file has none. Blocks never read it, so this reopens nothing. */
+export function setHeadline(src: string, headline: string): string {
+  const text = headline.trim();
+  if (!text) throw new Error("the headline is empty");
+  if (/[\r\n]/.test(text)) throw new Error("the headline must be one line");
+  const eol = /\r?\n/.exec(src)?.[0] ?? "\n";
+  const m = src.startsWith("---") ? FRONTMATTER.exec(src) : null;
+  let out: string;
+  if (!m || m.index !== 0) out = `---${eol}headline: ${text}${eol}---${eol}${src}`;
+  else {
+    const lines = splitLines(m[0]);
+    const at = lines.findIndex((l, i) => i > 0 && /^headline:(\s|$)/.test(l));
+    const line = `headline: ${text}${eol}`;
+    if (at >= 0) lines[at] = line;
+    else lines.splice(lines.length - 1, 0, line);
+    out = lines.join("") + src.slice(m[0].length);
+  }
+  if (parseBoard(out).headline !== text) throw new Error("the headline would not parse back as written; edit the file by hand");
   return out;
 }
 

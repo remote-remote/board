@@ -139,6 +139,25 @@ describe("readTimeline", () => {
     ]);
   });
 
+  it("names the tab of an active or review item's task", () => {
+    item("done", "a.md", "# A\n\n- done: 2026-12-02 10:00\n- task: board/a\n");
+    item("review", "b.md", "# B\n\n- task: board/b\n");
+    item("active", "c.md", "# C\n\n- task: mailroom/c\n");
+    item("active", "d.md", "# D\n\n- task: no-slash\n");
+    item("active", "e.md", "# E\n");
+    item("queued", "010-f.md", "# F\n\n- task: board/f\n");
+    const r = readTimeline(dir, dir);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.items.map((i) => [i.id, i.tab])).toEqual([
+      ["a", undefined],
+      ["b", "board b"],
+      ["c", "mailroom c"],
+      ["d", undefined],
+      ["e", undefined],
+      ["f", undefined],
+    ]);
+  });
+
   it("never marks a review item held", () => {
     item("review", "a.md", "# A\n\n- review: 2026-12-02 10:00\n- held: stale\n");
     const r = readTimeline(dir, dir);

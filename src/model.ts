@@ -26,7 +26,7 @@ export type ViewSegment =
       kind: "block";
       block: Block;
       pointer?: Resolved;
-      /** A timeline block's items, read from its directory on every build, which keeps the page live. */
+      /** A timeline block's items, or a cards block's active and review items, read from the directory on every build, which keeps the page live. */
       timeline?: TimelineResult;
       /** Why an html block's `path=` file cannot be shown: it is missing or empty, or it loads from the network. */
       error?: string;
@@ -49,6 +49,7 @@ export interface ViewBoard {
   id: string;
   file: string;
   title: string;
+  headline?: string;
   registeredAt: string;
   missing: boolean;
   issues: Issue[];
@@ -106,6 +107,7 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     const block = seg.block;
     const pointer = "pointer" in block ? resolvePointer(block.pointer, dirname(entry.file)) : undefined;
     if (block.type === "timeline") return { kind: "block", block, timeline: readTimeline(block.path, dirname(entry.file)) };
+    if (block.type === "cards") return { kind: "block", block, timeline: openItems(readTimeline(block.path, dirname(entry.file))) };
     if (block.type === "html" && block.path !== undefined) {
       const r = readHtml(block.path, dirname(entry.file));
       if (!r.ok) return { kind: "block", block, error: r.error };
@@ -126,7 +128,7 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     return { kind: "block", block, pointer, state, queued, answer };
   });
 
-  return { ...base, title: parsed.title ?? basename(entry.file), missing: false, issues: parsed.issues, segments, messages: sent.map(message(replies)) };
+  return { ...base, title: parsed.title ?? basename(entry.file), headline: parsed.headline, missing: false, issues: parsed.issues, segments, messages: sent.map(message(replies)) };
 }
 
 export function buildView(): View {
@@ -153,4 +155,8 @@ export function buildView(): View {
 /** The shown tab, from another file, that already has this name. A file is one tab, so `board ask` refuses the name. */
 export function tabTaken(name: string, id: string): ViewTab | undefined {
   return buildView().tabs.find((t) => t.id !== id && !t.ended && t.name === name);
+}
+
+function openItems(t: TimelineResult): TimelineResult {
+  return t.ok ? { ok: true, items: t.items.filter((it) => it.state === "review" || it.state === "active") } : t;
 }
