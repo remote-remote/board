@@ -303,8 +303,11 @@ const FRAME_SIZER = `(() => {
     const h = Math.max(document.documentElement.getBoundingClientRect().height, document.body?.scrollHeight ?? 0);
     if (h !== last) parent.postMessage({ boardFrameHeight: (last = h) }, "*");
   };
-  new ResizeObserver(post).observe(document.documentElement);
-  new MutationObserver(post).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  // Observing from <head> would report the unparsed document's 0 height and collapse the frame.
+  addEventListener("DOMContentLoaded", () => {
+    new ResizeObserver(post).observe(document.documentElement);
+    new MutationObserver(post).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
   addEventListener("load", post);
 })();`;
 
