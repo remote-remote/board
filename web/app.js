@@ -482,11 +482,12 @@ function boardView(bd) {
           return "";
         })
         .join("");
-  const side = aside.length ? `<aside class="board-aside"><h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}</aside>` : "";
+  const msgs = messagesView(bd);
+  const side = aside.length ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside"><h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}</aside>` : "";
   return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
-    ${issues}<div class="board-cols"><div class="board-main">${body}${messagesView(bd)}</div>${side}</div></article>`;
+    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}${msgs.rows}</div>${side}</div>${msgs.composer}</article>`;
 }
 
 /** Messages the user sent from this tab, folded like answered blocks, then the box to send another. */
@@ -505,11 +506,11 @@ function messagesView(bd) {
         <div class="row-body"><div class="row-full-a message-text">${esc(m.text)}</div>${replies(m)}</div></details>`;
     })
     .join("");
-  return `<section class="messages">${rows}
+  return { rows: rows ? `<section class="messages">${rows}</section>` : "", composer: `
     <div class="composer">
       <textarea class="message-box" rows="1" placeholder="Message the agent about this board" data-field="message" data-key="${esc(key)}" data-focus="${esc(key)}">${esc(d.message ?? "")}</textarea>
       <button class="btn primary sm" data-action="send-message" data-key="${esc(key)}" ${d.message?.trim() ? "" : "disabled"}>Send</button>
-    </div></section>`;
+    </div>` };
 }
 
 async function sendMessage(key) {
@@ -526,7 +527,8 @@ function render(pick) {
   if (!view) return;
   const active = document.activeElement?.dataset?.focus;
   const sel = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  const scrollY = window.scrollY;
+  // The page does not scroll; each tab's columns do, and a re-render must not reset them.
+  const scrolls = new Map([...root.querySelectorAll("[data-scroll]")].map((el) => [el.dataset.scroll, el.scrollTop]));
 
   const tabs = view.tabs.filter((t) => !t.ended);
   const open = tabs.reduce((n, t) => n + t.open, 0);
@@ -558,7 +560,7 @@ function render(pick) {
       if (sel) el.setSelectionRange(sel[0], sel[1]);
     }
   }
-  window.scrollTo(0, scrollY);
+  for (const el of root.querySelectorAll("[data-scroll]")) el.scrollTop = scrolls.get(el.dataset.scroll) ?? 0;
 }
 
 const hashBoard = () => /^#board-([0-9a-f]+)$/.exec(location.hash)?.[1];
@@ -590,7 +592,6 @@ function selectTab(id) {
   localStorage.setItem(TAB_KEY, id);
   history.replaceState(null, "", `#board-${id}`);
   render(id);
-  window.scrollTo(0, 0);
 }
 
 tabBar.addEventListener("click", async (e) => {
@@ -704,10 +705,14 @@ async function send() {
 }
 sendBtn.addEventListener("click", send);
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
-  // In the message box the shortcut sends the message, not the queued answers.
-  if (e.target.dataset?.field === "message") return void sendMessage(e.target.dataset.key);
-  send();
+  if (e.key !== "Enter") return;
+  // In the message box Enter sends the message and Shift+Enter adds a line. Elsewhere Cmd+Enter sends the queued answers.
+  if (e.target.dataset?.field === "message") {
+    if (e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    return void sendMessage(e.target.dataset.key);
+  }
+  if (e.metaKey || e.ctrlKey) send();
 });
 
 const THEME_KEY = "board-theme";
