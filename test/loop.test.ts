@@ -306,6 +306,25 @@ describe("answer loop", () => {
     expect(html()).toMatchObject({ block: { html: "" }, error: expect.stringMatching(/no such file: .*gone\.html/) });
   });
 
+  it("shows an error in place of the frame when a path= file is edited to load from the network", () => {
+    const board = join(dir, "board.md");
+    writeFileSync(join(dir, "card.html"), "<p>One</p>");
+    writeFileSync(board, `${fence}html path=card.html\n${fence}\n`);
+    registerBoard(board, "s1", dir);
+    const html = () => buildView().sessions[0].boards[0].segments[0] as Extract<ViewSegment, { kind: "block" }>;
+    expect(html().error).toBeUndefined();
+
+    writeFileSync(join(dir, "card.html"), `<link rel="stylesheet" href="https://cdn.example/x.css"><p>One</p>`);
+    expect(html()).toMatchObject({
+      block: { html: "" },
+      error: "card.html loads `<link rel=\"stylesheet\" href=\"https://cdn.example/x.css` from the network, which the page blocks; inline the CSS, scripts, and images (data: URLs)",
+    });
+
+    writeFileSync(join(dir, "card.html"), "<p>Fixed</p>");
+    expect(html()).toMatchObject({ block: { html: "<p>Fixed</p>" } });
+    expect(html().error).toBeUndefined();
+  });
+
   it("marks a session ended", () => {
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}question id=q\nquestion: Why?\n${fence}\n`);

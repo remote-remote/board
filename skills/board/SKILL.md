@@ -131,7 +131,7 @@ To keep a mockup in its own file, write `path=` on the fence line and leave the 
 ```
 ````
 
-The path resolves from the board file's directory. The page re-reads the file whenever it changes and redraws the frame, so edit the file instead of rewriting the board. `board ask` refuses a `path` that does not exist, an empty file, and a block with both a body and `path=`.
+The path resolves from the board file's directory. The page re-reads the file whenever it changes and redraws the frame, so edit the file instead of rewriting the board. `board ask` refuses a `path` that does not exist, an empty file, a file that loads from the network, and a block with both a body and `path=`. If you later edit the file so it is missing, empty, or loads from the network, the page shows that message in place of the mockup until you fix it.
 
 Use one only when the decision turns on how something looks: a layout, a component state, or a before and after. Everything else has a block: options go in `decision`, a sequence in `mermaid`, code in `file` or `diff`, and prose in markdown. A mockup costs many more tokens than the blocks, so keep it to the part the decision is about, not a whole page.
 
