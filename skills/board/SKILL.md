@@ -94,7 +94,7 @@ The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, 
 - `owner: user` tags the row "you", and `owner: retro` tags it "retro". Otherwise `repo:` tags it.
 - `task: <repo>/<handle>` on an active or review item links its title to the tab named `<repo> <handle>`, while that tab's session runs.
 - `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
-- `usage:` shows the task's cost next to the title, on the row and on its card. Board takes the first `~$X.XX` in the line, shows the whole line on hover and in the opened row, and marks the cost partial when the line has `; partial`. A line with no cost shows whole.
+- `usage:` shows the task's cost on the row, after any PR link, and on its card. Board takes the first `~$X.XX` in the line, shows the whole line on hover and in the opened row, and marks the cost partial when the line has `; partial`. A line with no cost shows whole.
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
 
