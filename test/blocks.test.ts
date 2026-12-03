@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { BLOCK_FIELDS, COMMON_FIELDS, parseBoard, scan } from "../src/blocks.ts";
+import { ANSWER_FIELDS, BLOCK_FIELDS, COMMON_FIELDS, parseBoard, scan } from "../src/blocks.ts";
 
 const fence = "```";
 
@@ -158,6 +158,15 @@ ${fence}
     expect(bad.issues[0].message).toMatch(/exactly one pointer/);
   });
 
+  it("does not change the hash when only the outcome changes, and takes outcome only on answer blocks", () => {
+    const a = parseBoard(`${fence}decision id=d\nquestion: Q\noptions:\n  - a: A\n  - b: B\n${fence}`).segments[0];
+    const b = parseBoard(`${fence}decision id=d\nquestion: Q\noptions:\n  - a: A\n  - b: B\noutcome: We go with A\n${fence}`).segments[0];
+    if (a.kind !== "block" || b.kind !== "block") throw new Error("expected blocks");
+    expect(b.block.outcome).toBe("We go with A");
+    expect(b.block.hash).toBe(a.block.hash);
+    expect(parseBoard(`${fence}file path=x\noutcome: no\n${fence}`).issues[0].message).toMatch(/unknown field `outcome`/);
+  });
+
   it("does not change the hash when only replies change", () => {
     const a = parseBoard(`${fence}question id=q\nquestion: Q\n${fence}`).segments[0];
     const b = parseBoard(`${fence}question id=q\nquestion: Q\nreplies:\n  - Done\n${fence}`).segments[0];
@@ -186,7 +195,7 @@ describe("field table", () => {
 
   it("reports an unknown field on its own line, with the fields the type allows", () => {
     expect(lines(`${fence}question id=q\nquestion: Q\n\nplaceholdr: Name\n${fence}`)).toEqual([
-      "4: unknown field `placeholdr` in `question`; allowed: question, placeholder, evidence, replies",
+      "4: unknown field `placeholdr` in `question`; allowed: question, placeholder, evidence, outcome, replies",
     ]);
   });
 
@@ -220,7 +229,7 @@ describe("field table", () => {
       const text = entries.get(type) ?? "";
       for (const field of Object.keys(spec.fields)) expect(documented(text, field), `${type}.${field}`).toBe(true);
     }
-    for (const field of Object.keys(COMMON_FIELDS)) expect(documented(skill, field), field).toBe(true);
+    for (const field of Object.keys({ ...COMMON_FIELDS, ...ANSWER_FIELDS })) expect(documented(skill, field), field).toBe(true);
   });
 });
 

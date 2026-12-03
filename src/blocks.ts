@@ -58,9 +58,11 @@ export interface PointerSpec {
 interface Base {
   id?: string;
   line: number;
-  /** Hash of everything the user sees except replies, so a reply does not reopen an answer. */
+  /** Hash of everything the user sees except replies and outcome, so neither reopens an answer. */
   hash: string;
   replies: string[];
+  /** On an answer block: the agent's one-line statement of what the answer settled, shown when the block folds. */
+  outcome?: string;
 }
 
 export type Block = Base &
@@ -181,10 +183,15 @@ export const BLOCK_FIELDS: Record<BlockType, { raw?: true; fields: Record<string
 /** Fields every non-raw block takes. */
 export const COMMON_FIELDS: Record<string, FieldSpec> = { replies: words };
 
+/** Fields every answer block takes besides its own. */
+export const ANSWER_FIELDS: Record<string, FieldSpec> = { outcome: text };
+
 /** Checks each field against the type's table: known name, right kind, and required ones present. */
 function checkFields(type: BlockType, fields: Record<string, unknown>, lineOf: (k: string) => number, at: At): void {
   const spec = BLOCK_FIELDS[type];
-  const all: Record<string, FieldSpec> = spec.raw ? spec.fields : { ...spec.fields, ...COMMON_FIELDS };
+  const all: Record<string, FieldSpec> = spec.raw
+    ? spec.fields
+    : { ...spec.fields, ...(isAnswerType(type) ? ANSWER_FIELDS : {}), ...COMMON_FIELDS };
   for (const [k, v] of Object.entries(fields)) {
     const field = all[k];
     if (!field) {
@@ -249,11 +256,13 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
   if (issues.length) return { issues };
   const replies = fields.replies === undefined ? [] : toStringList(fields.replies, "replies", at);
   delete fields.replies;
+  const outcome = fields.outcome === undefined ? undefined : String(fields.outcome);
+  delete fields.outcome;
 
   const str = (k: string) => (fields[k] === undefined ? undefined : String(fields[k]));
   const evidence = () => (fields.evidence === undefined ? undefined : parseEvidence(fields.evidence, at));
   const hash = createHash("sha256").update(JSON.stringify([raw.type, fields])).digest("hex").slice(0, 12);
-  const base = { id, line: raw.line, hash, replies };
+  const base = { id, line: raw.line, hash, replies, outcome };
 
   let block: Block | undefined;
   switch (raw.type) {

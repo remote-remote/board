@@ -151,28 +151,46 @@ function controls(key, seg, d) {
   return "";
 }
 
+/** An answered block folds to one line, so what still needs the user stands out. It opens to the note, replies, and a change. */
+function answeredRow(key, seg) {
+  const b = seg.block;
+  const a = seg.answer;
+  const dk = `${key}:answered`;
+  return `<details class="block answer answered-row st-${seg.state}" id="b-${esc(key)}" data-details="${esc(dk)}" ${openDetails.has(dk) ? "open" : ""}>
+    <summary><span class="done-mark ${seg.state}" title="${STATE_BADGE[seg.state]}"></span>
+      ${
+        b.outcome
+          ? `<span class="row-q row-outcome" title="${esc(b.outcome)}">${esc(b.outcome)}</span>`
+          : `<span class="row-q" title="${esc(b.question)}">${esc(b.question)}</span>
+      <span class="row-a" title="${esc(valueLabel(b, a.value))}">${esc(valueLabel(b, a.value))}</span>`
+      }
+      <span class="muted row-when">${seg.state} ${ago(a.sentAt)}</span></summary>
+    <div class="row-body">
+      <div class="row-full-q">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
+      <div class="row-full-a">${esc(valueLabel(b, a.value))}${a.note ? `<div class="muted">Note: ${esc(a.note)}</div>` : ""}</div>
+      ${replies(b)}
+      <button class="btn ghost sm" data-action="edit" data-key="${esc(key)}">Change answer</button>
+    </div></details>`;
+}
+
 function answerBlock(boardId, seg) {
   const b = seg.block;
   const key = `${boardId}/${b.id}`;
   const d = draft(key);
-  const collapsed = (seg.state === "sent" || seg.state === "applied") && !d.editing;
+  if ((seg.state === "sent" || seg.state === "applied") && !d.editing) return answeredRow(key, seg);
   const prev = seg.answer;
   let status = "";
   if (seg.state === "changed" && prev) {
     status = `<div class="banner warn">The agent changed this after you answered <b>${esc(valueLabel(b, prev.value))}</b> ${ago(prev.sentAt)}. Answer again.</div>`;
   }
-  const inner = collapsed
-    ? `<div class="answered"><span class="done-mark ${seg.state}"></span> <b>${esc(valueLabel(b, prev.value))}</b>${prev.note ? ` <span class="muted">· ${esc(prev.note)}</span>` : ""}
-        <span class="muted">· ${seg.state === "applied" ? "applied" : "sent"} ${ago(prev.sentAt)}</span>
-        <button class="btn ghost sm" data-action="edit" data-key="${esc(key)}">Change answer</button></div>`
-    : `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
+  const inner = `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
        ${seg.state === "queued" ? `<button class="btn ghost sm" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : ""}
        ${d.editing ? `<button class="btn ghost sm" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : ""}`;
-  return `<section class="block answer st-${seg.state} ${collapsed ? "collapsed" : ""}" id="b-${esc(key)}">
+  return `<section class="block answer st-${seg.state}" id="b-${esc(key)}">
     <div class="block-head"><span class="type">${esc(b.type)}</span>${badge(STATE_TONE[seg.state], STATE_BADGE[seg.state])}
       <span class="bid">${esc(b.id)}</span></div>
     <div class="question">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
-    ${b.type === "approve" && !collapsed ? pointerView(key + ":ptr", b, seg.pointer) : ""}
+    ${b.type === "approve" ? pointerView(key + ":ptr", b, seg.pointer) : ""}
     <fieldset>${inner}</fieldset>
     ${replies(b)}
   </section>`;
