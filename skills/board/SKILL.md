@@ -97,6 +97,15 @@ The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, 
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
 
+### `cards`
+
+````
+```cards path=../state/work title="Running"
+```
+````
+
+Shows each active and review item of a timeline directory as a card: its title, its state, its tag, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline.
+
 ## Display blocks
 
 They have no answer and need no `id`. Ask about one in an answer block next to it.

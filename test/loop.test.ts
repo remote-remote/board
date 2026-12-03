@@ -23,6 +23,28 @@ const blockSeg = (id: string) => {
   return segs.find((s) => s.kind === "block" && s.block.id === id) as Extract<ViewSegment, { kind: "block" }>;
 };
 
+describe("cards", () => {
+  it("keeps only active and review items, and the view carries each board's headline", () => {
+    for (const [state, file, text] of [
+      ["done", "a.md", "# A\n\n- done: 2026-12-02 10:00\n"],
+      ["review", "b.md", "# B\n\n- task: board/b\n"],
+      ["active", "c.md", "# C\n\n- task: board/c\n"],
+      ["queued", "010-d.md", "# D\n"],
+    ]) {
+      execFileSync("mkdir", ["-p", join(dir, "work", state)]);
+      writeFileSync(join(dir, "work", state, file), text);
+    }
+    const board = join(dir, "board.md");
+    writeFileSync(board, `${fence}cards path=work id=running\n${fence}\n`);
+    writeFileSync(join(dir, "c.md"), "---\nheadline: Writing the cards\n---\n# C\n");
+    registerBoard(board, "s1", dir);
+    registerBoard(join(dir, "c.md"), "s2", dir, undefined, "board c");
+    const seg = blockSeg("running");
+    expect(seg.timeline?.ok && seg.timeline.items.map((i) => [i.id, i.tab])).toEqual([["b", "board b"], ["c", "board c"]]);
+    expect(buildView().tabs.find((t) => t.name === "board c")?.headline).toBe("Writing the cards");
+  });
+});
+
 describe("check", () => {
   it("reports broken pointers but accepts good ones", async () => {
     writeFileSync(join(dir, "real.txt"), "one\ntwo\nthree\n");

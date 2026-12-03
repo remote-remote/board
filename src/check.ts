@@ -26,7 +26,7 @@ export async function checkBoard(src: string, file: string): Promise<ParsedBoard
       if (!r.ok) board.issues.push({ line: seg.block.line, block: seg.block.id, message: r.error });
       continue;
     }
-    const r = seg.block.type === "timeline" ? readTimeline(seg.block.path, baseDir) : "pointer" in seg.block ? resolvePointer(seg.block.pointer, baseDir) : undefined;
+    const r = seg.block.type === "timeline" || seg.block.type === "cards" ? readTimeline(seg.block.path, baseDir) : "pointer" in seg.block ? resolvePointer(seg.block.pointer, baseDir) : undefined;
     if (!r) continue;
     if (!r.ok) board.issues.push({ line: seg.block.line, block: seg.block.id, message: r.error });
   }

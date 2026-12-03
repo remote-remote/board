@@ -453,12 +453,33 @@ function timelineView(boardId, seg) {
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
 }
 
+/** Running work as cards: each shows its item's state and its task tab's headline, and links to the tab while it is live. */
+function cardsView(seg) {
+  const b = seg.block;
+  const t = seg.timeline;
+  const head = b.title ? `<figcaption>${esc(b.title)}</figcaption>` : "";
+  if (!t?.ok) return `<figure class="block cards">${head}<div class="ptr-err">Cannot show the cards: ${esc(t?.error ?? "not read")}</div>${replies(b)}</figure>`;
+  const card = (it) => {
+    const tab = it.tab && view.tabs.find((x) => x.name === it.tab && !x.ended);
+    const state = it.held ? "paused" : it.state === "review" ? `in review${it.pr ? ` ${it.pr}` : ""}` : "active";
+    const line = tab?.headline
+      ? `<p class="card-headline">${esc(tab.headline)}</p>`
+      : `<p class="card-headline muted">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
+    return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">
+      <div class="card-top">${titleLabel(it)}<span class="card-state">${esc(state)}</span></div>
+      ${it.tag ? `<div class="card-meta">${esc(it.tag)}</div>` : ""}${line}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}</div>`;
+  };
+  const body = t.items.length ? `<div class="card-grid">${t.items.map(card).join("")}</div>` : `<p class="muted">Nothing running.</p>`;
+  return `<figure class="block cards">${head}${body}${replies(b)}</figure>`;
+}
+
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
   if (b.type === "reply") return ""; // shown on its message's row
   if (b.type === "view") return ""; // drawn as the board's inner tabs
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
+  if (b.type === "cards") return cardsView(seg);
   if (b.type === "mermaid") return diagramView(b);
   if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, `${boardId}/${b.id ?? b.path ?? "#" + i}`, b, seg.error);
   if (b.type === "evidence") {
