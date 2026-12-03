@@ -92,6 +92,7 @@ The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, 
 - `result:` or `reason:` shows next to the title.
 - `pr:` on a review item shows its PR: a number shows as `#N`, and an `http(s)` URL becomes a link.
 - `owner: user` tags the row "you", and `owner: retro` tags it "retro". Otherwise `repo:` tags it.
+- `task: <repo>/<handle>` on an active or review item links its title to the tab named `<repo> <handle>`, while that tab's session runs.
 - `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
