@@ -151,6 +151,15 @@ function controls(key, seg, d) {
   return "";
 }
 
+/** A checklist lists every item, so what was left unchecked shows too. Other answers are their label. */
+function fullAnswer(b, value) {
+  if (b.type !== "checklist" || !Array.isArray(value)) return esc(valueLabel(b, value));
+  const picked = new Set(value);
+  return `<ul class="pick-list">${b.items
+    .map((o) => `<li class="${picked.has(o.key) ? "picked" : ""}"><span class="pick-mark">${picked.has(o.key) ? "✓" : ""}</span>${esc(o.label)}</li>`)
+    .join("")}</ul>`;
+}
+
 /** An answered block folds to one line, so what still needs the user stands out. It opens to the note, replies, and a change. */
 function answeredRow(key, seg) {
   const b = seg.block;
@@ -167,7 +176,7 @@ function answeredRow(key, seg) {
       <span class="muted row-when">${seg.state} ${ago(a.sentAt)}</span></summary>
     <div class="row-body">
       <div class="row-full-q">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
-      <div class="row-full-a">${esc(valueLabel(b, a.value))}${a.note ? `<div class="muted">Note: ${esc(a.note)}</div>` : ""}</div>
+      <div class="row-full-a">${fullAnswer(b, a.value)}${a.note ? `<div class="muted">Note: ${esc(a.note)}</div>` : ""}</div>
       ${replies(b)}
       <button class="btn ghost sm" data-action="edit" data-key="${esc(key)}">Change answer</button>
     </div></details>`;
