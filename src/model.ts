@@ -28,7 +28,7 @@ export type ViewSegment =
       pointer?: Resolved;
       /** A timeline block's items, read from its directory on every build, which keeps the page live. */
       timeline?: TimelineResult;
-      /** Why an html block's `path=` file could not be read. */
+      /** Why an html block's `path=` file cannot be shown: it is missing or empty, or it loads from the network. */
       error?: string;
       state?: BlockState;
       queued?: Queued;

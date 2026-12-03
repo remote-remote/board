@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import type { PointerSpec } from "./blocks.ts";
+import { networkLoad, type PointerSpec } from "./blocks.ts";
 
 export type Resolved =
   | { ok: true; title: string; text: string; firstLine: number; truncated: boolean }
@@ -36,14 +36,16 @@ export function resolvePointer(p: PointerSpec, baseDir: string): Resolved {
   }
 }
 
-/** Reads an `html` block's `path=` file. The page and `board ask` both read it, so it is never cached. */
+/** Reads an `html` block's `path=` file and refuses markup that loads from the network. The page and `board ask` both read it, so it is never cached, and an edit after `ask` shows the same message on the page. */
 export function readHtml(path: string, baseDir: string): { ok: true; html: string } | { ok: false; error: string } {
   const full = resolve(baseDir, path);
   try {
     if (!existsSync(full)) return { ok: false, error: `no such file: ${full}` };
     if (!statSync(full).isFile()) return { ok: false, error: `not a file: ${full}` };
     const html = readFileSync(full, "utf8").trim();
-    return html ? { ok: true, html } : { ok: false, error: `${path} is empty; write the mockup's markup in it` };
+    if (!html) return { ok: false, error: `${path} is empty; write the mockup's markup in it` };
+    const load = networkLoad(html);
+    return load ? { ok: false, error: `${path} ${load}` } : { ok: true, html };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { networkLoad, parseBoard, type Issue, type ParsedBoard } from "./blocks.ts";
+import { parseBoard, type Issue, type ParsedBoard } from "./blocks.ts";
 import { mermaidError } from "./mermaid.ts";
 import { readHtml, resolvePointer } from "./pointers.ts";
 import { proseIssues } from "./prose.ts";
@@ -23,9 +23,7 @@ export async function checkBoard(src: string, file: string): Promise<ParsedBoard
     if (seg.block.type === "html") {
       if (seg.block.path === undefined) continue;
       const r = readHtml(seg.block.path, baseDir);
-      const load = r.ok ? networkLoad(r.html) : undefined;
-      const message = r.ok ? load && `${seg.block.path} ${load}` : r.error;
-      if (message) board.issues.push({ line: seg.block.line, block: seg.block.id, message });
+      if (!r.ok) board.issues.push({ line: seg.block.line, block: seg.block.id, message: r.error });
       continue;
     }
     const r = seg.block.type === "timeline" ? readTimeline(seg.block.path, baseDir) : "pointer" in seg.block ? resolvePointer(seg.block.pointer, baseDir) : undefined;
