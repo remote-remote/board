@@ -483,11 +483,13 @@ function boardView(bd) {
         })
         .join("");
   const msgs = messagesView(bd);
-  const side = aside.length ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside"><h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}</aside>` : "";
+  const answered = aside.length ? `<h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}` : "";
+  const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
+  const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
   return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
-    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}${msgs.rows}</div>${side}</div>${msgs.composer}</article>`;
+    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}</div>${side}</div>${msgs.composer}</article>`;
 }
 
 /** Messages the user sent from this tab, folded like answered blocks, then the box to send another. */
@@ -506,7 +508,7 @@ function messagesView(bd) {
         <div class="row-body"><div class="row-full-a message-text">${esc(m.text)}</div>${replies(m)}</div></details>`;
     })
     .join("");
-  return { rows: rows ? `<section class="messages">${rows}</section>` : "", composer: `
+  return { rows, composer: `
     <div class="composer">
       <textarea class="message-box" rows="1" placeholder="Message the agent about this board" data-field="message" data-key="${esc(key)}" data-focus="${esc(key)}">${esc(d.message ?? "")}</textarea>
       <button class="btn primary sm" data-action="send-message" data-key="${esc(key)}" ${d.message?.trim() ? "" : "disabled"}>Send</button>
