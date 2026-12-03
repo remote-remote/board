@@ -300,6 +300,9 @@ Promise.all([sheet("/vendor/fonts.css"), sheet("tokens.css")]).then((css) => {
 const FRAME_SIZER = `(() => {
   let last;
   const post = () => {
+    // While the page parks this frame in a hidden holder during a re-render, the document has no
+    // layout box and measures 0. The ResizeObserver posts again once the frame is shown.
+    if (!document.documentElement.getClientRects().length) return;
     const h = Math.max(document.documentElement.getBoundingClientRect().height, document.body?.scrollHeight ?? 0);
     if (h !== last) parent.postMessage({ boardFrameHeight: (last = h) }, "*");
   };
