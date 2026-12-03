@@ -522,13 +522,16 @@ async function sendMessage(key) {
   render();
 }
 
+// The page does not scroll; each tab's columns do, and neither a re-render nor a tab switch may reset them.
+// A hidden column reads as 0, so only the shown tab's columns are recorded.
+const scrolls = new Map();
+
 /** `pick` is a tab the user just chose; render scrolls the tab bar to it. */
 function render(pick) {
   if (!view) return;
   const active = document.activeElement?.dataset?.focus;
   const sel = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  // The page does not scroll; each tab's columns do, and a re-render must not reset them.
-  const scrolls = new Map([...root.querySelectorAll("[data-scroll]")].map((el) => [el.dataset.scroll, el.scrollTop]));
+  for (const el of root.querySelectorAll("[data-scroll]")) if (!el.closest("[hidden]")) scrolls.set(el.dataset.scroll, el.scrollTop);
 
   const tabs = ordered(view.tabs.filter((t) => !t.ended));
   const open = tabs.reduce((n, t) => n + t.open, 0);
@@ -626,8 +629,10 @@ function tabButton(t) {
 }
 
 function selectTab(id) {
-  if (!id || id === selected) return;
+  if (!id) return;
   if (!view?.tabs.some((t) => t.id === id && !t.ended)) return void (wanted = id);
+  wanted = null;
+  if (id === selected) return;
   localStorage.setItem(TAB_KEY, id);
   history.replaceState(null, "", `#board-${id}`);
   render(id);

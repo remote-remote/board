@@ -72,8 +72,10 @@ async function main(argv: string[]) {
       if (cmd === "check") return console.log(`ok: ${blocks} block(s)`);
       const session = sessionFrom(values.session);
       const pid = process.env.CLAUDE_PID ? Number(process.env.CLAUDE_PID) : undefined;
-      const taken = values.tab && tabTaken(values.tab, boardId(file));
-      if (taken) return fail(`tab "${values.tab}" already shows ${taken.file}; dismiss that board, end its session, or pick another name`);
+      const id = boardId(file);
+      const name = values.tab ?? listBoards().find((b) => b.id === id)?.tab;
+      const taken = name && tabTaken(name, id);
+      if (taken) return fail(`tab "${name}" already shows ${taken.file}; dismiss that board, end its session, or pick another name`);
       const entry = registerBoard(file, session, process.cwd(), pid, values.tab);
       await ensureServer();
       console.log(`posted ${basename(file)} (${blocks} blocks) at ${url(entry.id)}`);

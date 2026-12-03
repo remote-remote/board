@@ -366,6 +366,15 @@ describe("tabs", () => {
     ]);
   });
 
+  it("keeps a re-posted file's tab name when the re-post gives none", () => {
+    writeFileSync(join(dir, "a.md"), q("Alpha"));
+    registerBoard(join(dir, "a.md"), "s1", dir, undefined, "mail");
+    registerBoard(join(dir, "a.md"), "s2", dir);
+    expect(buildView().tabs.map((t) => t.name)).toEqual(["mail"]);
+    registerBoard(join(dir, "a.md"), "s3", dir, undefined, "inbox");
+    expect(buildView().tabs.map((t) => t.name)).toEqual(["inbox"]);
+  });
+
   it("finds a tab name another live file holds, and frees it once that session ends", () => {
     writeFileSync(join(dir, "a.md"), q("A"));
     const a = registerBoard(join(dir, "a.md"), "s1", dir, undefined, "t");
@@ -377,20 +386,28 @@ describe("tabs", () => {
     expect(tabTaken("t", b)).toBeUndefined();
   });
 
-  it("holds an answer queued on an ended tab until a session re-posts the board", () => {
+  it("holds an answer queued on an ended tab until a session re-posts the board", async () => {
     writeFileSync(join(dir, "a.md"), q("A"));
     const entry = registerBoard(join(dir, "a.md"), "s1", dir);
     setQueued({ board: entry.id, block: "q", value: "x", hash: blockSeg("q").block.hash, queuedAt: "" });
     endSession("s1");
     expect(buildView().queued).toBe(0);
-    const live = () => listBoards().filter((b) => !buildView().tabs.find((t) => t.id === b.id)?.ended);
-    expect(sendQueued(live(), new Map())).toEqual([]);
-    expect(Object.keys(readQueue())).toHaveLength(1);
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const send = () => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/send`, { method: "POST", body: "{}" });
+    try {
+      await send();
+      expect(Object.keys(readQueue())).toHaveLength(1);
+      expect(readAnswers("s1")).toEqual([]);
 
-    registerBoard(join(dir, "a.md"), "s2", dir);
-    expect(buildView().queued).toBe(1);
-    expect(sendQueued(live(), new Map())).toMatchObject([{ session: "s2", value: "x" }]);
-    expect(readQueue()).toEqual({});
+      registerBoard(join(dir, "a.md"), "s2", dir);
+      expect(buildView().queued).toBe(1);
+      await send();
+      expect(readAnswers("s2")).toMatchObject([{ block: "q", value: "x" }]);
+      expect(readQueue()).toEqual({});
+    } finally {
+      server.close();
+    }
   });
 
   it("sends a message at once, prints it from board wait, and shows the agent's reply and ack on its row", async () => {
