@@ -60,6 +60,7 @@ export interface ViewTab extends ViewBoard {
 
 export interface View {
   tabs: ViewTab[];
+  /** Answers queued on live tabs: what Send would send. */
   queued: number;
 }
 
@@ -124,7 +125,8 @@ export function buildView(): View {
       open: bd.counts.open + bd.counts.changed,
     };
   });
-  return { tabs, queued: Object.keys(queue).length };
+  const live = new Set(tabs.filter((t) => !t.ended).map((t) => t.id));
+  return { tabs, queued: Object.values(queue).filter((q) => live.has(q.board)).length };
 }
 
 /** The shown tab, from another file, that already has this name. A file is one tab, so `board ask` refuses the name. */

@@ -115,10 +115,14 @@ export function serve(port: number) {
       }
       if (req.method === "POST" && url.pathname === "/api/send") {
         const types = new Map<string, string>();
-        for (const bd of view.tabs)
-            for (const seg of bd.segments)
-              if (seg.kind === "block" && seg.block.id && isAnswerType(seg.block.type)) types.set(queueKey(bd.id, seg.block.id), seg.block.type);
-        const sent = sendQueued(listBoards(), types);
+        const live = new Set<string>();
+        for (const bd of buildView().tabs) {
+          if (bd.ended) continue;
+          live.add(bd.id);
+          for (const seg of bd.segments)
+            if (seg.kind === "block" && seg.block.id && isAnswerType(seg.block.type)) types.set(queueKey(bd.id, seg.block.id), seg.block.type);
+        }
+        const sent = sendQueued(listBoards().filter((b) => live.has(b.id)), types);
         refresh();
         return json(res, 200, { sent: sent.length });
       }

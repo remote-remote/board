@@ -376,4 +376,20 @@ describe("tabs", () => {
     endSession("s1");
     expect(tabTaken("t", b)).toBeUndefined();
   });
+
+  it("holds an answer queued on an ended tab until a session re-posts the board", () => {
+    writeFileSync(join(dir, "a.md"), q("A"));
+    const entry = registerBoard(join(dir, "a.md"), "s1", dir);
+    setQueued({ board: entry.id, block: "q", value: "x", hash: blockSeg("q").block.hash, queuedAt: "" });
+    endSession("s1");
+    expect(buildView().queued).toBe(0);
+    const live = () => listBoards().filter((b) => !buildView().tabs.find((t) => t.id === b.id)?.ended);
+    expect(sendQueued(live(), new Map())).toEqual([]);
+    expect(Object.keys(readQueue())).toHaveLength(1);
+
+    registerBoard(join(dir, "a.md"), "s2", dir);
+    expect(buildView().queued).toBe(1);
+    expect(sendQueued(live(), new Map())).toMatchObject([{ session: "s2", value: "x" }]);
+    expect(readQueue()).toEqual({});
+  });
 });

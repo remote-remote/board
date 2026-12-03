@@ -140,14 +140,21 @@ export function setQueued(q: Queued | { board: string; block: string; value: nul
   writeJson(p("queue.json"), queue);
 }
 
-/** Moves every queued answer into its session's answers file. Returns what was sent. */
+/**
+ * Moves each answer queued on one of `boards` into its session's answers file, and keeps the rest queued: an ended
+ * session's answers wait for a session that re-posts the board. Returns what was sent.
+ */
 export function sendQueued(boards: BoardEntry[], types: Map<string, string>): Answer[] {
   const queue = readQueue();
   const byId = new Map(boards.map((b) => [b.id, b]));
   const sent: Answer[] = [];
-  for (const q of Object.values(queue)) {
+  const kept: Record<string, Queued> = {};
+  for (const [k, q] of Object.entries(queue)) {
     const b = byId.get(q.board);
-    if (!b) continue;
+    if (!b) {
+      kept[k] = q;
+      continue;
+    }
     sent.push({
       id: randomBytes(3).toString("hex"),
       session: b.session,
@@ -163,7 +170,7 @@ export function sendQueued(boards: BoardEntry[], types: Map<string, string>): An
   }
   const bySession = Map.groupBy(sent, (a) => a.session);
   for (const [session, rows] of bySession) appendJsonl(p("answers", `${session}.jsonl`), rows);
-  writeJson(p("queue.json"), {});
+  writeJson(p("queue.json"), kept);
   return sent;
 }
 
