@@ -429,7 +429,7 @@ function titleLabel(it) {
 function usageLabel(it, cls) {
   const u = it.usage;
   if (!u) return "";
-  return `<span class="${cls}${u.partial ? " partial" : ""}" title="${esc(u.line)}">${esc(u.partial ? `${u.label}, partial` : u.label)}</span>`;
+  return `<span class="${cls}${u.partial ? " partial" : ""}" title="${esc(u.line)}">${esc(u.partial && u.label !== u.line ? `${u.label}, partial` : u.label)}</span>`;
 }
 
 function timelineRow(key, it) {
