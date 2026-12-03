@@ -187,7 +187,7 @@ describe("view", () => {
     writeFileSync(board, `# W\n\n${fence}timeline path=.\n${fence}\n`);
     registerBoard(board, "s1", dir);
     const states = () => {
-      const seg = buildView().sessions[0].boards[0].segments.find((s) => s.kind === "block");
+      const seg = buildView().tabs[0].segments.find((s) => s.kind === "block");
       return seg?.kind === "block" && seg.timeline?.ok ? seg.timeline.items.map((i) => i.state) : [];
     };
     expect(states()).toEqual(["queued"]);

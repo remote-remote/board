@@ -26,6 +26,8 @@ export interface BoardEntry {
   file: string;
   cwd: string;
   pid?: number;
+  /** The tab's name from `board ask --tab`. Without it, the tab takes the board's title. */
+  tab?: string;
   registeredAt: string;
 }
 
@@ -100,11 +102,15 @@ export function listBoards(): BoardEntry[] {
   return readJson<BoardEntry[]>(p("boards.json"), []);
 }
 
-export function registerBoard(file: string, session: string, cwd: string, pid?: number): BoardEntry {
+/** Re-posting a file replaces its entry in place, so its tab keeps its position. */
+export function registerBoard(file: string, session: string, cwd: string, pid?: number, tab?: string): BoardEntry {
   const abs = resolve(file);
-  const entry: BoardEntry = { id: boardId(abs), session, file: abs, cwd, pid, registeredAt: new Date().toISOString() };
-  const boards = listBoards().filter((b) => b.id !== entry.id);
-  writeJson(p("boards.json"), [...boards, entry]);
+  const entry: BoardEntry = { id: boardId(abs), session, file: abs, cwd, pid, tab, registeredAt: new Date().toISOString() };
+  const boards = listBoards();
+  const i = boards.findIndex((b) => b.id === entry.id);
+  if (i < 0) boards.push(entry);
+  else boards[i] = entry;
+  writeJson(p("boards.json"), boards);
   return entry;
 }
 

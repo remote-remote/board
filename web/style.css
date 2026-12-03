@@ -44,10 +44,6 @@ button { font: inherit; color: inherit; }
 /* Page */
 main { max-width: 880px; margin: 0 auto; padding: var(--space-6) var(--space-8) 96px; }
 .empty { color: var(--ink-muted); text-align: center; margin-top: 96px; }
-.session + .session { margin-top: var(--space-8); }
-.session > h2 { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-3); font-size: 14px; line-height: 20px; font-weight: 600; }
-.session > h2 code { color: var(--ink-muted); font-weight: 400; }
-.session.ended .board { opacity: 0.6; }
 .path { color: var(--ink-muted); font: 400 12px/18px var(--font-mono); word-break: break-all; }
 
 /* Board: the titled panel */

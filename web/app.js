@@ -146,7 +146,7 @@ function controls(key, seg, d) {
   return "";
 }
 
-function answerBlock(boardId, seg, ended) {
+function answerBlock(boardId, seg) {
   const b = seg.block;
   const key = `${boardId}/${b.id}`;
   const d = draft(key);
@@ -168,7 +168,7 @@ function answerBlock(boardId, seg, ended) {
       <span class="bid">${esc(b.id)}</span></div>
     <div class="question">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
     ${b.type === "approve" && !collapsed ? pointerView(key + ":ptr", b, seg.pointer) : ""}
-    <fieldset ${ended ? "disabled" : ""}>${inner}</fieldset>
+    <fieldset>${inner}</fieldset>
     ${replies(b)}
   </section>`;
 }
@@ -425,7 +425,7 @@ function infoBlock(boardId, seg, i) {
   return `<div class="block pointer">${pointerView(key, b, seg.pointer)}${replies(b)}</div>`;
 }
 
-function boardView(s, bd) {
+function boardView(bd) {
   const counts = Object.entries(bd.counts)
     .filter(([, n]) => n)
     .map(([k, n]) => `<span class="count ${STATE_TONE[k]}"><span class="dot"></span>${n} ${STATE_LABEL[k]}</span>`)
@@ -436,10 +436,10 @@ function boardView(s, bd) {
   const body = bd.missing
     ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>`
     : bd.segments
-        .map((seg, i) => (seg.kind === "prose" ? `<div class="prose">${seg.html}</div>` : seg.state ? answerBlock(bd.id, seg, s.ended) : infoBlock(bd.id, seg, i)))
+        .map((seg, i) => (seg.kind === "prose" ? `<div class="prose">${seg.html}</div>` : seg.state ? answerBlock(bd.id, seg) : infoBlock(bd.id, seg, i)))
         .join("");
   return `<article class="board" id="board-${esc(bd.id)}">
-    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
+    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.name)} · ${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div>
       <button class="btn ghost sm" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the page">Dismiss</button></header>
     ${issues}${body}</article>`;
@@ -451,23 +451,16 @@ function render() {
   const sel = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const scrollY = window.scrollY;
 
-  let open = 0;
-  for (const s of view.sessions) for (const b of s.boards) open += b.counts.open + b.counts.changed;
-  summary.textContent = view.sessions.length ? `${open} waiting on you` : "";
+  const tabs = view.tabs.filter((t) => !t.ended);
+  const open = tabs.reduce((n, t) => n + t.open, 0);
+  summary.textContent = tabs.length ? `${open} waiting on you` : "";
   sendBtn.disabled = view.queued === 0;
   sendBtn.textContent = view.queued ? `Send ${view.queued} queued` : "Nothing queued";
   document.title = open ? `(${open}) Board` : "Board";
 
   mockupBlocks.clear();
-  const html = view.sessions.length
-    ? view.sessions
-        .map(
-          (s) => `<section class="session ${s.ended ? "ended" : ""}">
-          <h2>${esc(s.label)} <code>${esc(s.session.slice(0, 8))}</code> <span class="path">${esc(s.cwd)}</span>
-            ${s.ended ? badge("danger", "Session ended: answers will not be delivered") : ""}</h2>
-          ${s.boards.map((bd) => boardView(s, bd)).join("")}</section>`,
-        )
-        .join("")
+  const html = tabs.length
+    ? tabs.map(boardView).join("")
     : `<p class="empty">Nothing waiting. Agents post here with <code>board ask board.md</code>.</p>`;
   parkFrames();
   root.innerHTML = html;
@@ -496,8 +489,7 @@ function autosize(t) {
 
 function findSeg(key) {
   const [boardId, blockId] = key.split("/");
-  for (const s of view.sessions)
-    for (const bd of s.boards)
+  for (const bd of view.tabs)
       if (bd.id === boardId) return { bd, seg: bd.segments.find((x) => x.kind === "block" && x.block.id === blockId) };
   return {};
 }

@@ -3,7 +3,7 @@ import { mkdirSync, openSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { checkFile, formatIssues } from "./check.ts";
-import { buildBoard, buildView } from "./model.ts";
+import { buildBoard, buildView, tabTaken } from "./model.ts";
 import { serve } from "./server.ts";
 import {
   ack,
@@ -26,7 +26,8 @@ import { codeVersion, ROOT } from "./version.ts";
 
 const HELP = `board: a decision board for agent sessions
 
-  board ask <file.md> [--open]   check a board and post it to the page
+  board ask <file.md> [--tab <name>] [--open]
+                                 check a board and post it to the page as its own tab
   board check <file.md>          check a board without posting it
   board wait [--timeout 30m]     block until new answers arrive, print them, exit
   board ack <id>... | --all      mark answers applied
@@ -47,6 +48,7 @@ async function main(argv: string[]) {
     options: {
       session: { type: "string" },
       open: { type: "boolean" },
+      tab: { type: "string" },
       all: { type: "boolean" },
       timeout: { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -70,7 +72,9 @@ async function main(argv: string[]) {
       if (cmd === "check") return console.log(`ok: ${blocks} block(s)`);
       const session = sessionFrom(values.session);
       const pid = process.env.CLAUDE_PID ? Number(process.env.CLAUDE_PID) : undefined;
-      const entry = registerBoard(file, session, process.cwd(), pid);
+      const taken = values.tab && tabTaken(values.tab, boardId(file));
+      if (taken) return fail(`tab "${values.tab}" already shows ${taken.file}; dismiss that board, end its session, or pick another name`);
+      const entry = registerBoard(file, session, process.cwd(), pid, values.tab);
       await ensureServer();
       console.log(`posted ${basename(file)} (${blocks} blocks) at ${url(entry.id)}`);
       console.log("Edit the file to update the board. Run `board wait` as a background command to hear answers.");
@@ -110,12 +114,12 @@ async function main(argv: string[]) {
     }
     case "status": {
       const session = values.all ? undefined : sessionFrom(values.session);
-      for (const s of buildView().sessions) {
-        if (session && s.session !== session) continue;
-        console.log(`session ${s.session.slice(0, 8)} ${s.cwd}${s.ended ? " (ended)" : ""}`);
-        for (const b of s.boards) {
+      for (const [s, tabs] of Map.groupBy(buildView().tabs, (t) => t.session)) {
+        if (session && s !== session) continue;
+        console.log(`session ${s.slice(0, 8)} ${tabs.at(-1)!.cwd}${tabs[0].ended ? " (ended)" : ""}`);
+        for (const b of tabs) {
           const c = Object.entries(b.counts).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
-          console.log(`  ${b.title} (${relative(process.cwd(), b.file) || b.file})${b.missing ? " MISSING" : ""}: ${c.join(", ") || "no answer blocks"}`);
+          console.log(`  [${b.name}] ${b.title} (${relative(process.cwd(), b.file) || b.file})${b.missing ? " MISSING" : ""}: ${c.join(", ") || "no answer blocks"}`);
           for (const seg of b.segments) {
             if (seg.kind === "block" && seg.state) console.log(`    ${seg.block.id}: ${seg.state}`);
           }

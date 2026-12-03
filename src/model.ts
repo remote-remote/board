@@ -47,16 +47,19 @@ export interface ViewBoard {
   counts: Record<BlockState, number>;
 }
 
-export interface ViewSession {
+/** One board file. Tabs keep the order their files were first posted. */
+export interface ViewTab extends ViewBoard {
+  name: string;
   session: string;
   cwd: string;
-  label: string;
+  /** The page hides an ended session's tab: whatever is left on it, nobody will act on. */
   ended: boolean;
-  boards: ViewBoard[];
+  /** Blocks waiting on the user: open or changed since answered. */
+  open: number;
 }
 
 export interface View {
-  sessions: ViewSession[];
+  tabs: ViewTab[];
   queued: number;
 }
 
@@ -108,29 +111,23 @@ export function buildView(): View {
   const queue = readQueue();
   const acks = readAcks();
   const ended = readEnded();
-  const bySession = Map.groupBy(listBoards(), (b) => b.session);
-  const sessions: ViewSession[] = [];
-  for (const [session, entries] of bySession) {
-    const answers = readAnswers(session);
-    const boards = entries
-      .map((e) => buildBoard(e, queue, answers, acks))
-      .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt));
-    const last = entries.at(-1)!;
-    sessions.push({
-      session,
-      cwd: last.cwd,
-      label: basename(last.cwd),
-      ended: ended.has(session) || (last.pid !== undefined && !pidAlive(last.pid)),
-      boards,
-    });
-  }
-  const open = (s: ViewSession) => s.boards.reduce((n, b) => n + b.counts.open + b.counts.changed + b.counts.queued, 0);
-  const first = (s: ViewSession) => s.boards[0]?.registeredAt ?? "";
-  sessions.sort(
-    (a, b) =>
-      Number(a.ended) - Number(b.ended) ||
-      Number(open(b) > 0) - Number(open(a) > 0) ||
-      first(a).localeCompare(first(b)),
-  );
-  return { sessions, queued: Object.keys(queue).length };
+  const answers = new Map<string, Answer[]>();
+  const tabs = listBoards().map((e): ViewTab => {
+    if (!answers.has(e.session)) answers.set(e.session, readAnswers(e.session));
+    const bd = buildBoard(e, queue, answers.get(e.session)!, acks);
+    return {
+      ...bd,
+      name: e.tab ?? bd.title,
+      session: e.session,
+      cwd: e.cwd,
+      ended: ended.has(e.session) || (e.pid !== undefined && !pidAlive(e.pid)),
+      open: bd.counts.open + bd.counts.changed,
+    };
+  });
+  return { tabs, queued: Object.keys(queue).length };
+}
+
+/** The shown tab, from another file, that already has this name. A file is one tab, so `board ask` refuses the name. */
+export function tabTaken(name: string, id: string): ViewTab | undefined {
+  return buildView().tabs.find((t) => t.id !== id && !t.ended && t.name === name);
 }
