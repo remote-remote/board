@@ -141,6 +141,22 @@ describe("a refused board", () => {
   });
 });
 
+describe("board ask tab names", () => {
+  it("refuses a board whose title names another live file's tab", async () => {
+    writeFileSync(join(dir, "a.md"), "# Task A\n");
+    writeFileSync(join(dir, "b.md"), "# Task A\n");
+    await run("ask", join(dir, "a.md"), "--session", "s1");
+    const e = await run("ask", join(dir, "b.md"), "--session", "s2").then(
+      () => expect.fail("board ask accepted a duplicate tab name"),
+      (e: { code: number; stderr: string }) => e,
+    );
+    expect(e.code).toBe(1);
+    expect(e.stderr).toMatch(/tab "Task A" already shows .*a\.md/);
+    const { stdout } = await run("ask", join(dir, "b.md"), "--session", "s2", "--tab", "Task B");
+    expect(stdout).toMatch(/posted b\.md/);
+  });
+});
+
 describe("codeVersion", () => {
   it("changes when a source file, a page file, or the installed dependencies change", () => {
     const root = mkdtempSync(join(tmpdir(), "board-root-"));

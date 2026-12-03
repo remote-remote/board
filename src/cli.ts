@@ -73,8 +73,8 @@ async function main(argv: string[]) {
       const session = sessionFrom(values.session);
       const pid = process.env.CLAUDE_PID ? Number(process.env.CLAUDE_PID) : undefined;
       const id = boardId(file);
-      const name = values.tab ?? listBoards().find((b) => b.id === id)?.tab;
-      const taken = name && tabTaken(name, id);
+      const name = values.tab ?? listBoards().find((b) => b.id === id)?.tab ?? board.title ?? basename(file);
+      const taken = tabTaken(name, id);
       if (taken) return fail(`tab "${name}" already shows ${taken.file}; dismiss that board, end its session, or pick another name`);
       const entry = registerBoard(file, session, process.cwd(), pid, values.tab);
       await ensureServer();
