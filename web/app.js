@@ -278,6 +278,8 @@ function drawDiagrams() {
 const FRAME_MAX = 2400;
 const FRAME_CSP = `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: ${location.origin}/vendor/fonts/; media-src data: blob:`;
 const frames = new Map();
+// Heights are remembered per block, not per content hash, so an edited mockup's new frame
+// opens at the old height instead of jumping to the default while it loads.
 const frameHeights = new Map();
 /** The html blocks of the current render, by slot key, so placeFrames can build a frame. */
 const mockupBlocks = new Map();
@@ -298,11 +300,17 @@ Promise.all([sheet("/vendor/fonts.css"), sheet("tokens.css")]).then((css) => {
 const FRAME_SIZER = `(() => {
   let last;
   const post = () => {
+    // While the page parks this frame in a hidden holder during a re-render, the document has no
+    // layout box and measures 0. The ResizeObserver posts again once the frame is shown.
+    if (!document.documentElement.getClientRects().length) return;
     const h = Math.max(document.documentElement.getBoundingClientRect().height, document.body?.scrollHeight ?? 0);
     if (h !== last) parent.postMessage({ boardFrameHeight: (last = h) }, "*");
   };
-  new ResizeObserver(post).observe(document.documentElement);
-  new MutationObserver(post).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  // Observing from <head> would report the unparsed document's 0 height and collapse the frame.
+  addEventListener("DOMContentLoaded", () => {
+    new ResizeObserver(post).observe(document.documentElement);
+    new MutationObserver(post).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
   addEventListener("load", post);
 })();`;
 
@@ -315,11 +323,13 @@ function frameDoc(html, theme) {
 <script>${FRAME_SIZER}</script></head><body>${html}</body></html>`;
 }
 
-function mockupView(key, b, error) {
+function mockupView(key, sizeKey, b, error) {
   mockupBlocks.set(key, b);
   const body = error
     ? `<div class="ptr-err">Cannot show the mockup: ${esc(error)}</div>`
-    : frameCss === undefined ? `<div class="diagram-wait muted">Loading mockup…</div>` : `<div class="mockup-frame" data-mockup="${esc(key)}"></div>`;
+    : frameCss === undefined
+      ? `<div class="diagram-wait muted">Loading mockup…</div>`
+      : `<div class="mockup-frame" data-mockup="${esc(key)}" data-size="${esc(sizeKey)}"></div>`;
   return `<figure class="block diagram mockup">${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${body}${replies(b)}</figure>`;
 }
 
@@ -345,8 +355,8 @@ function placeFrames() {
       f = document.createElement("iframe");
       f.sandbox = "allow-scripts";
       f.title = b.title ?? "Mockup";
-      f.dataset.key = slot.dataset.mockup;
-      f.style.height = `${frameHeights.get(slot.dataset.mockup) ?? 120}px`;
+      f.dataset.size = slot.dataset.size;
+      f.style.height = `${frameHeights.get(slot.dataset.size) ?? 120}px`;
       f.srcdoc = frameDoc(b.html, theme);
       frames.set(key, f);
     }
@@ -361,7 +371,7 @@ addEventListener("message", (e) => {
   for (const f of frames.values()) {
     if (f.contentWindow !== e.source) continue;
     const px = Math.min(Math.ceil(h), FRAME_MAX);
-    frameHeights.set(f.dataset.key, px);
+    frameHeights.set(f.dataset.size, px);
     f.style.height = `${px}px`;
   }
 });
@@ -408,7 +418,7 @@ function infoBlock(boardId, seg, i) {
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
   if (b.type === "mermaid") return diagramView(b);
-  if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, b, seg.error);
+  if (b.type === "html") return mockupView(`${boardId}/${i}/${b.hash}`, `${boardId}/${b.id ?? b.path ?? "#" + i}`, b, seg.error);
   if (b.type === "evidence") {
     return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
   }
