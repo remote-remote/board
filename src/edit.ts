@@ -45,7 +45,7 @@ export function setOutcome(src: string, id: string, outcome: string): string {
 
 /** Deletes each block, fences included. Where that would leave two blank lines in a row, one goes with it. */
 export function removeBlocks(src: string, ids: string[]): string {
-  const raws = ids.map((id) => findBlock(src, id)).sort((a, b) => b.line - a.line);
+  const raws = [...new Set(ids)].map((id) => findBlock(src, id)).sort((a, b) => b.line - a.line);
   const lines = splitLines(src);
   for (const raw of raws) {
     let from = raw.line - 1;

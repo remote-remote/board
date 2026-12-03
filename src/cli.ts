@@ -151,7 +151,8 @@ async function main(argv: string[]) {
       if (args.length !== 1) return fail("usage: board dismiss <file.md>");
       return console.log((await dismiss(boardId(args[0]))) ? "dismissed" : "not posted");
     case "remove": {
-      const [file, ...blocks] = args;
+      const [file, ...rest] = args;
+      const blocks = [...new Set(rest)];
       if (!file || !blocks.length) return fail("usage: board remove <file.md> <block-id>...");
       let out: string;
       try {

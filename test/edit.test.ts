@@ -68,6 +68,11 @@ describe("removeBlocks", () => {
     expect(removeBlocks(src, ["d1", "d2"])).toBe(["# T", "", "tail"].join("\n"));
   });
 
+  it("removes a block named twice only once", () => {
+    const src = ["# T", "", ...decision("d1"), "", ...decision("d2"), "", "tail", ""].join("\n");
+    expect(removeBlocks(src, ["d1", "d1"])).toBe(["# T", "", ...decision("d2"), "", "tail", ""].join("\n"));
+  });
+
   it("removes a block at the end of the file", () => {
     const src = ["# T", "", ...decision("d1"), ""].join("\n");
     expect(removeBlocks(src, ["d1"])).toBe(["# T", ""].join("\n"));
