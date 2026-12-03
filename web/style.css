@@ -228,7 +228,7 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .mockup-frame iframe { display: block; width: 100%; border: 0; background: transparent; }
 .diagram .ptr-err pre { margin: var(--space-2) 0 0; font-size: 12px; line-height: 18px; white-space: pre-wrap; }
 
-/* Timeline: closed work, then review, then active, then the queue. Only open items get colour, so finished work never looks live. */
+/* Timeline: closed work, then review, then active, then the queue. A closed item's colour is in its dot alone, so finished work never looks live. */
 .timeline figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
 .tl-rail { position: relative; padding-left: 28px; }
 .tl-rail::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--border); }
@@ -237,8 +237,11 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .tl-row > summary::-webkit-details-marker, .tl-earlier > summary::-webkit-details-marker { display: none; }
 .tl-row > summary:hover, .tl-earlier > summary:hover { background: var(--surface-2); }
 .tl-dot { position: absolute; left: -25px; top: 11px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--surface); }
-.tl-done .tl-dot, .tl-cancelled .tl-dot { background: var(--surface-2); border-color: var(--border-strong); }
-.tl-done > summary .tl-dot::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; color: var(--ink-muted); }
+.tl-done > summary .tl-dot::after, .tl-cancelled > summary .tl-dot::after { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; }
+.tl-done .tl-dot { background: var(--success-soft); border-color: var(--success); }
+.tl-done > summary .tl-dot::after { content: "✓"; color: var(--success); }
+.tl-cancelled .tl-dot { background: var(--warning-soft); border-color: var(--warning); }
+.tl-cancelled > summary .tl-dot::after { content: "✕"; color: var(--warning); }
 .tl-cancelled > summary { color: var(--ink-muted); }
 .tl-cancelled .tl-title { text-decoration: line-through; }
 .tl-active > summary { font-weight: 600; }
