@@ -173,11 +173,13 @@ function answeredRow(key, seg) {
     </div></details>`;
 }
 
+const isAnsweredRow = (boardId, seg) => (seg.state === "sent" || seg.state === "applied") && !draft(`${boardId}/${seg.block.id}`).editing;
+
 function answerBlock(boardId, seg) {
   const b = seg.block;
   const key = `${boardId}/${b.id}`;
   const d = draft(key);
-  if ((seg.state === "sent" || seg.state === "applied") && !d.editing) return answeredRow(key, seg);
+  if (isAnsweredRow(boardId, seg)) return answeredRow(key, seg);
   const prev = seg.answer;
   let status = "";
   if (seg.state === "changed" && prev) {
@@ -457,15 +459,25 @@ function boardView(bd) {
   const issues = bd.issues.length
     ? `<div class="banner err">The board file has problems the agent must fix: <ul>${bd.issues.map((i) => `<li>line ${i.line}: ${esc(i.message)}</li>`).join("")}</ul></div>`
     : "";
+  // Answered blocks leave the flow for the sidebar, so the main column holds only what still needs the user.
+  const aside = [];
   const body = bd.missing
     ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>`
     : bd.segments
-        .map((seg, i) => (seg.kind === "prose" ? `<div class="prose">${seg.html}</div>` : seg.state ? answerBlock(bd.id, seg) : infoBlock(bd.id, seg, i)))
+        .map((seg, i) => {
+          if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
+          if (!seg.state) return infoBlock(bd.id, seg, i);
+          const html = answerBlock(bd.id, seg);
+          if (!isAnsweredRow(bd.id, seg)) return html;
+          aside.push(html);
+          return "";
+        })
         .join("");
-  return `<article class="board" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
+  const side = aside.length ? `<aside class="board-aside"><h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}</aside>` : "";
+  return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
-    ${issues}${body}${messagesView(bd)}</article>`;
+    ${issues}<div class="board-cols"><div class="board-main">${body}${messagesView(bd)}</div>${side}</div></article>`;
 }
 
 /** Messages the user sent from this tab, folded like answered blocks, then the box to send another. */
