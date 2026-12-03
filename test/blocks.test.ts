@@ -239,6 +239,18 @@ describe("field table", () => {
   });
 });
 
+describe("view", () => {
+  it("parses a marker and refuses a duplicate or missing name", () => {
+    const board = parseBoard(`intro\n\n${fence}view name="Tasks"\n${fence}\nbody`);
+    expect(board.issues).toEqual([]);
+    expect(board.segments.map((s) => (s.kind === "block" ? s.block.type : "prose"))).toEqual(["prose", "view", "prose"]);
+    expect(board.segments[1].kind === "block" && board.segments[1].block).toMatchObject({ type: "view", name: "Tasks" });
+    const messages = (src: string) => parseBoard(src).issues.map((i) => `${i.line}: ${i.message}`);
+    expect(messages(`${fence}view name=A\n${fence}\n${fence}view name=A\n${fence}`)).toEqual(["3: duplicate view `A`, first used on line 1"]);
+    expect(messages(`${fence}view\n${fence}`)).toEqual([expect.stringMatching(/^1: .*name/)]);
+  });
+});
+
 describe("mermaid", () => {
   it("keeps the body as raw source, colons and arrows included", () => {
     const body = ["flowchart LR", "  a[Start: here] --> b{ok?}", "  b -- yes --> c", "", "  %% comment: kept"].join("\n");

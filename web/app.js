@@ -456,6 +456,7 @@ function timelineView(boardId, seg) {
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
   if (b.type === "reply") return ""; // shown on its message's row
+  if (b.type === "view") return ""; // drawn as the board's inner tabs
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
   if (b.type === "mermaid") return diagramView(b);
@@ -464,6 +465,31 @@ function infoBlock(boardId, seg, i) {
     return `<div class="block evidence">${evidenceChip(b.evidence)} <span class="claim">${esc(b.claim)}</span>${replies(b)}</div>`;
   }
   return `<div class="block pointer">${pointerView(key, b, seg.pointer)}${replies(b)}</div>`;
+}
+
+const VIEW_KEY = "board-views";
+/** The view the user last picked on each board, kept in this browser. */
+const pickedViews = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
+
+/** Lays out a board's segments: what comes before its first view marker shows above the inner tabs, and each view runs to the next marker. */
+function viewsBody(bd, parts) {
+  const marks = bd.segments.flatMap((s, i) => (s.kind === "block" && s.block.type === "view" ? [i] : []));
+  if (!marks.length) return parts.join("");
+  const views = marks.map((m, k) => {
+    const [from, to] = [m + 1, marks[k + 1] ?? parts.length];
+    const waiting = bd.segments.slice(from, to).filter((s) => s.state === "open" || s.state === "changed").length;
+    return { name: bd.segments[m].block.name, from, to, waiting };
+  });
+  const shown = views.some((v) => v.name === pickedViews[bd.id]) ? pickedViews[bd.id] : views[0].name;
+  const bar = `<nav class="views" role="tablist">${views
+    .map((v) => {
+      const on = v.name === shown;
+      const count = v.waiting ? `<span class="tab-count" title="${v.waiting} waiting on you">${v.waiting}</span>` : "";
+      return `<button class="view-pick ${on ? "is-selected" : ""}" role="tab" aria-selected="${on}" data-action="pick-view" data-key="${esc(bd.id)}" data-value="${esc(v.name)}">${esc(v.name)}${count}</button>`;
+    })
+    .join("")}</nav>`;
+  const sections = views.map((v) => `<section class="view" role="tabpanel" ${v.name === shown ? "" : "hidden"}>${parts.slice(v.from, v.to).join("")}</section>`);
+  return parts.slice(0, marks[0]).join("") + bar + sections.join("");
 }
 
 function boardView(bd) {
@@ -476,18 +502,17 @@ function boardView(bd) {
     : "";
   // Answered blocks leave the flow for the sidebar, so the main column holds only what still needs the user.
   const aside = [];
-  const body = bd.missing
-    ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>`
-    : bd.segments
-        .map((seg, i) => {
-          if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
-          if (!seg.state) return infoBlock(bd.id, seg, i);
-          const html = answerBlock(bd.id, seg);
-          if (!isAnsweredRow(bd.id, seg)) return html;
-          aside.push(html);
-          return "";
-        })
-        .join("");
+  const parts = bd.missing
+    ? []
+    : bd.segments.map((seg, i) => {
+        if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
+        if (!seg.state) return infoBlock(bd.id, seg, i);
+        const html = answerBlock(bd.id, seg);
+        if (!isAnsweredRow(bd.id, seg)) return html;
+        aside.push(html);
+        return "";
+      });
+  const body = bd.missing ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>` : viewsBody(bd, parts);
   const msgs = messagesView(bd);
   const answered = aside.length ? `<h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}` : "";
   const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
@@ -688,6 +713,11 @@ root.addEventListener("click", async (e) => {
   if (!el || el.disabled) return;
   const key = el.dataset.key;
   const action = el.dataset.action;
+  if (action === "pick-view") {
+    pickedViews[key] = el.dataset.value;
+    localStorage.setItem(VIEW_KEY, JSON.stringify(pickedViews));
+    return render();
+  }
   if (action === "check") {
     const d = draft(key);
     el.checked ? d.checks.add(el.dataset.value) : d.checks.delete(el.dataset.value);

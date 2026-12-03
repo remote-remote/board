@@ -6,10 +6,10 @@ export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as cons
 
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type PointerType = (typeof POINTER_TYPES)[number];
-export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline" | "reply";
+export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline" | "reply" | "view";
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline", "reply"]);
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline", "reply", "view"]);
 
 export function isAnswerType(type: string): type is AnswerType {
   return (ANSWER_TYPES as readonly string[]).includes(type);
@@ -80,6 +80,8 @@ export type Block = Base &
     | { type: "timeline"; title?: string; path: string }
     /** The agent's replies to a message the user sent from the page, which the page shows on that message's row. */
     | { type: "reply"; to: string }
+    /** Starts a view: the page shows a board with views as inner tabs, each running to the next marker. */
+    | { type: "view"; name: string }
   );
 
 export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
@@ -184,6 +186,7 @@ export const BLOCK_FIELDS: Record<BlockType, { raw?: true; fields: Record<string
   html: { raw: true, fields: { title: text, path: text } },
   timeline: { fields: { path: requiredText, title: text } },
   reply: { fields: { to: requiredText } },
+  view: { fields: { name: requiredText } },
 };
 
 /** Fields every non-raw block takes. */
@@ -215,6 +218,7 @@ export function parseBoard(src: string): ParsedBoard {
   const issues: Issue[] = [];
   const segments: ParsedSegment[] = [];
   const seen = new Map<string, number>();
+  const views = new Map<string, number>();
   let title: string | undefined;
 
   for (const seg of scan(src)) {
@@ -233,6 +237,14 @@ export function parseBoard(src: string): ParsedBoard {
         continue;
       }
       seen.set(block.id, block.line);
+    }
+    if (block.type === "view") {
+      const prev = views.get(block.name);
+      if (prev !== undefined) {
+        issues.push({ line: block.line, message: `duplicate view \`${block.name}\`, first used on line ${prev}` });
+        continue;
+      }
+      views.set(block.name, block.line);
     }
     segments.push({ kind: "block", block });
   }
@@ -332,6 +344,9 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
     case "reply":
       if (!replies.length) at("`reply` needs `replies:`, the lines to show on the message");
       block = { ...base, type: "reply", to: str("to")! };
+      break;
+    case "view":
+      block = { ...base, type: "view", name: str("name")! };
       break;
   }
   return issues.length ? { issues } : { block, issues };

@@ -138,6 +138,15 @@ Use one only when the decision turns on how something looks: a layout, a compone
 
 The frame loads nothing from the network, whether the markup is in the body or the file, so inline the CSS, scripts, and images (`data:` URLs). `board ask` refuses any `src`, `srcset`, `href`, `url()`, or `@import` that points at the network. Scripts run, but cannot reach the page. The page's tokens from `tokens.css` are loaded, so `var(--surface)`, `var(--ink)`, `var(--primary)`, `var(--border)`, `var(--font-sans)` (Inter), `var(--font-mono)` (JetBrains Mono), and the rest follow the user's light or dark theme. Do not size anything with `vh`: the frame grows to fit its content, up to 2400px, and scrolls past that.
 
+### `view`
+
+````
+```view name="Tasks"
+```
+````
+
+Splits one board into views, which the page shows as inner tabs. A view runs from its marker to the next one. Whatever comes before the first marker stays above the inner tabs on every view. Each `name=` must be unique in the file. A view's tab counts the blocks in it that wait on the user. Use views when one file serves several readings of the same work, such as a timeline and a set of task cards. A board without markers has no inner tabs.
+
 ### `evidence`
 
 ````
