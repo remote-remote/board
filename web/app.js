@@ -530,7 +530,7 @@ function render(pick) {
   // The page does not scroll; each tab's columns do, and a re-render must not reset them.
   const scrolls = new Map([...root.querySelectorAll("[data-scroll]")].map((el) => [el.dataset.scroll, el.scrollTop]));
 
-  const tabs = view.tabs.filter((t) => !t.ended);
+  const tabs = ordered(view.tabs.filter((t) => !t.ended));
   const open = tabs.reduce((n, t) => n + t.open, 0);
   summary.textContent = tabs.length ? `${open} waiting on you` : "";
   sendBtn.disabled = view.queued === 0;
@@ -578,10 +578,49 @@ function pickTab(tabs) {
   selected = (shown(remembered) ? remembered : (tabs.find((t) => t.open) ?? tabs[0])?.id) ?? null;
 }
 
+const ORDER_KEY = "board-tab-order";
+/** The user's drag order, kept in this browser. A tab it does not list keeps its posted place after the listed ones. */
+function ordered(tabs) {
+  const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]");
+  const rank = (t) => {
+    const i = saved.indexOf(t.id);
+    return i < 0 ? saved.length : i;
+  };
+  return tabs.map((t, i) => [t, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([t]) => t);
+}
+
+let dragging = null;
+tabBar.addEventListener("dragstart", (e) => {
+  dragging = e.target.closest(".tab")?.dataset.id ?? null;
+  e.dataTransfer.effectAllowed = "move";
+});
+tabBar.addEventListener("dragover", (e) => {
+  if (!dragging) return;
+  e.preventDefault();
+  const over = e.target.closest(".tab");
+  for (const t of tabBar.querySelectorAll(".tab")) t.classList.toggle("drop-before", t === over && over.dataset.id !== dragging);
+});
+tabBar.addEventListener("dragend", () => {
+  dragging = null;
+  for (const t of tabBar.querySelectorAll(".drop-before")) t.classList.remove("drop-before");
+});
+tabBar.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const over = e.target.closest(".tab")?.dataset.id;
+  const ids = [...tabBar.querySelectorAll(".tab")].map((t) => t.dataset.id).filter((id) => id !== dragging);
+  if (!dragging) return;
+  // Dropped on a tab: the dragged one goes before it. Dropped on the empty end of the bar: it goes last.
+  const at = over && over !== dragging ? ids.indexOf(over) : ids.length;
+  ids.splice(at, 0, dragging);
+  localStorage.setItem(ORDER_KEY, JSON.stringify(ids));
+  dragging = null;
+  render();
+});
+
 function tabButton(t) {
   const on = t.id === selected;
   const count = t.open ? `<span class="tab-count" title="${t.open} waiting on you">${t.open}</span>` : "";
-  return `<div class="tab ${on ? "is-selected" : ""}">
+  return `<div class="tab ${on ? "is-selected" : ""}" draggable="true" data-id="${esc(t.id)}">
     <button class="tab-pick" role="tab" aria-selected="${on}" data-tab="${esc(t.id)}" title="${esc(t.file)}"><span class="tab-name">${esc(t.name)}</span>${count}</button>
     <button class="tab-close" data-dismiss="${esc(t.id)}" title="Remove from the page" aria-label="Remove ${esc(t.name)} from the page">×</button></div>`;
 }

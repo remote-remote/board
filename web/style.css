@@ -48,6 +48,7 @@ button { font: inherit; color: inherit; }
 .tabs { display: flex; overflow-x: auto; padding: 0 var(--space-6); border-top: 1px solid var(--border); }
 .tab { display: inline-flex; align-items: center; border-bottom: 2px solid transparent; color: var(--ink-muted); white-space: nowrap; }
 .tab + .tab { border-left: 1px solid var(--border); }
+.tab.drop-before { box-shadow: inset 2px 0 0 var(--primary); }
 .tab:hover { color: var(--ink); }
 .tab.is-selected { color: var(--ink); border-bottom-color: var(--primary); }
 .tab button { border: 0; background: transparent; color: inherit; cursor: pointer; }
