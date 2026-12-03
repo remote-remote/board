@@ -239,6 +239,25 @@ describe("field table", () => {
   });
 });
 
+describe("frontmatter", () => {
+  it("reads the headline and keeps the line numbers below it", () => {
+    const board = parseBoard(`---\nheadline: Writing slice 2: the headline\n---\n# T\n\n${fence}question\nquestion: Q?\n${fence}`);
+    expect(board.headline).toBe("Writing slice 2: the headline");
+    expect(board.title).toBe("T");
+    // The block lacks an id, and its issue names line 6, where its fence is.
+    expect(board.issues.map((i) => i.line)).toEqual([6]);
+  });
+
+  it("reports an unknown key or a line that is not key: value", () => {
+    const messages = parseBoard("---\nstatus: x\nnot a pair\n---\nbody").issues.map((i) => `${i.line}: ${i.message}`);
+    expect(messages).toEqual(["2: unknown frontmatter key `status`; the known one is `headline`", "3: frontmatter lines are `key: value`"]);
+  });
+
+  it("leaves a board without frontmatter as it was", () => {
+    expect(parseBoard("# T\n\n---\n\nheadline: no\n").headline).toBeUndefined();
+  });
+});
+
 describe("view", () => {
   it("parses a marker and refuses a duplicate or missing name", () => {
     const board = parseBoard(`intro\n\n${fence}view name="Tasks"\n${fence}\nbody`);

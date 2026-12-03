@@ -49,6 +49,7 @@ export interface ViewBoard {
   id: string;
   file: string;
   title: string;
+  headline?: string;
   registeredAt: string;
   missing: boolean;
   issues: Issue[];
@@ -126,7 +127,7 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     return { kind: "block", block, pointer, state, queued, answer };
   });
 
-  return { ...base, title: parsed.title ?? basename(entry.file), missing: false, issues: parsed.issues, segments, messages: sent.map(message(replies)) };
+  return { ...base, title: parsed.title ?? basename(entry.file), headline: parsed.headline, missing: false, issues: parsed.issues, segments, messages: sent.map(message(replies)) };
 }
 
 export function buildView(): View {

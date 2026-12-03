@@ -88,6 +88,8 @@ export type ParsedSegment = { kind: "prose"; text: string; line: number } | { ki
 
 export interface ParsedBoard {
   title?: string;
+  /** What the board's session is doing now, from the frontmatter. */
+  headline?: string;
   segments: ParsedSegment[];
   issues: Issue[];
 }
@@ -214,8 +216,29 @@ function checkFields(type: BlockType, fields: Record<string, unknown>, lineOf: (
   }
 }
 
-export function parseBoard(src: string): ParsedBoard {
+/** Frontmatter: `---` on the first line, `key: value` lines, then `---`. */
+export const FRONTMATTER = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
+const FRONT_KEYS = new Set(["headline"]);
+
+function readFrontmatter(src: string, issues: Issue[]): { fields: Record<string, string>; rest: string } {
+  const m = src.startsWith("---") ? FRONTMATTER.exec(src) : null;
+  if (!m || m.index !== 0) return { fields: {}, rest: src };
+  const fields: Record<string, string> = {};
+  m[1].split(/\r?\n/).forEach((l, k) => {
+    if (!l.trim()) return;
+    const line = k + 2;
+    const kv = /^([A-Za-z][\w-]*):(?:\s+(.*))?$/.exec(l);
+    if (!kv) issues.push({ line, message: "frontmatter lines are `key: value`" });
+    else if (!FRONT_KEYS.has(kv[1])) issues.push({ line, message: `unknown frontmatter key \`${kv[1]}\`; the known one is \`headline\`` });
+    else fields[kv[1]] = (kv[2] ?? "").trim();
+  });
+  // Blank lines keep the frontmatter's place, so every line number below it stays true.
+  return { fields, rest: "\n".repeat(m[0].split("\n").length - 1) + src.slice(m[0].length) };
+}
+
+export function parseBoard(text: string): ParsedBoard {
   const issues: Issue[] = [];
+  const { fields: front, rest: src } = readFrontmatter(text, issues);
   const segments: ParsedSegment[] = [];
   const seen = new Map<string, number>();
   const views = new Map<string, number>();
@@ -248,7 +271,7 @@ export function parseBoard(src: string): ParsedBoard {
     }
     segments.push({ kind: "block", block });
   }
-  return { title, segments, issues };
+  return { title, headline: front.headline || undefined, segments, issues };
 }
 
 export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseBoard } from "../src/blocks.ts";
-import { removeBlocks, setOutcome } from "../src/edit.ts";
+import { removeBlocks, setHeadline, setOutcome } from "../src/edit.ts";
 
 const fence = "```";
 const decision = (id: string, extra: string[] = []) => [`${fence}decision id=${id}`, "question: Q?", "options:", "  - a: A", "  - b: B", ...extra, fence];
@@ -94,5 +94,31 @@ describe("duplicate ids", () => {
     const src = [...decision("d1"), ...decision("d1")].join("\n");
     expect(() => setOutcome(src, "d1", "x")).toThrow(/more than once/);
     expect(() => removeBlocks(src, ["d1"])).toThrow(/more than once/);
+  });
+});
+
+describe("setHeadline", () => {
+  it("adds frontmatter to a board that has none", () => {
+    expect(setHeadline("# T\n", "Reading the code")).toBe("---\nheadline: Reading the code\n---\n# T\n");
+  });
+
+  it("replaces the headline in place and keeps CRLF", () => {
+    const src = ["---", "headline: old", "---", "# T", ""].join("\r\n");
+    expect(setHeadline(src, "new: with a colon")).toBe(["---", "headline: new: with a colon", "---", "# T", ""].join("\r\n"));
+  });
+
+  it("adds the headline to frontmatter that lacks it", () => {
+    expect(setHeadline("---\n---\n# T\n", "now")).toBe("---\nheadline: now\n---\n# T\n");
+  });
+
+  it("does not change a block's hash", () => {
+    const src = decision("d1").join("\n");
+    const hash = (s: string) => parseBoard(s).segments.flatMap((x) => (x.kind === "block" ? [x.block.hash] : []))[0];
+    expect(hash(setHeadline(src, "now"))).toBe(hash(src));
+  });
+
+  it("refuses an empty or multi-line headline", () => {
+    expect(() => setHeadline("# T\n", " ")).toThrow(/empty/);
+    expect(() => setHeadline("# T\n", "a\nb")).toThrow(/one line/);
   });
 });

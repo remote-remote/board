@@ -172,6 +172,18 @@ replies:
 
 `to:` is the message id. The page shows the replies on that message's row and draws nothing in place. Then `board ack` the message as you would an answer.
 
+## Headline
+
+A board can say in one line what its session is doing now. The page shows it under the board's title. Set it with `board headline <file.md> "<text>"`, which writes it into frontmatter at the top of the file and adds the frontmatter if the file has none:
+
+```
+---
+headline: Writing slice 2; waiting on you for the headline format
+---
+```
+
+Change it when your work moves on, such as when you start a slice, wait on the user, or open a PR. It never reopens a block. `headline` is the only frontmatter key.
+
 ## Other commands
 
 `board status` lists your boards and each block's state: open, queued, sent, applied, or changed. `board end` removes your tabs from the page when you finish.

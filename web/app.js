@@ -518,7 +518,7 @@ function boardView(bd) {
   const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
   const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
   return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
-    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
+    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div>${bd.headline ? `<div class="board-headline">${esc(bd.headline)}</div>` : ""}<div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
     <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}</div>${side}</div>${msgs.composer}</article>`;
 }
