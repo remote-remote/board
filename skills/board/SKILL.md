@@ -5,9 +5,9 @@ description: Post decisions, choices, approvals, or open questions for the user 
 
 # Posting decisions to the board
 
-Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML outside an `html` block: `board ask` refuses raw HTML in prose, and the page shows it as text. To show a tag, put it in backticks. Links and images take an `http`, `https`, or `mailto` URL, or a relative path: `board ask` refuses any other scheme, such as `javascript:`, and the page shows the link as text. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
+Write a markdown file, then run `board ask <file>`. The `board` command is on your PATH. Each file is one tab on the page. Name it with `--tab <name>`, or it takes the board's `# title`. Pick a name that tells this tab apart from other sessions' tabs, such as the repository and task (`--tab "board board-tabs"`), not a generic word like `Plan`. `board ask` refuses a name another file's tab already holds while that file's session is running, whether the name came from `--tab` or from the title. Prose renders as markdown. Fenced blocks with the types below render as controls. Write no HTML outside an `html` block: `board ask` refuses raw HTML in prose, and the page shows it as text. To show a tag, put it in backticks. Links and images take an `http`, `https`, or `mailto` URL, or a relative path: `board ask` refuses any other scheme, such as `javascript:`, and the page shows the link as text. `board ask` checks the file and prints each problem as `file:line: message`. Fix them and run it again.
 
-Then run `board wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `board ack <id>...`. Run `board wait` again while blocks stay open.
+Then run `board wait` as a background command. It exits when the user sends answers and prints one line per answer, with an answer id. Apply each answer, then run `board ack <id>...`. When you ack, add `outcome:` to each answered block: one line stating what the answer settled, such as `outcome: Tabs open by link, then the last tab picked`. The page folds an answered block to that line, so the user can scan what is decided without rereading each question. Like `replies:`, it does not reopen the answer. Run `board wait` again while blocks stay open.
 
 To update the board, edit the file. The page updates live. If you change a block the user already answered, it reopens for them. To reply to an answer, add `replies:` to the block, which does not reopen it.
 
@@ -147,6 +147,21 @@ claim: All 16 tests pass.
 
 `kind=` is one of `measured`, `cited`, `inferred`, or `guess`, and `source=` is optional. On an answer block, write it inline as `evidence: <kind>, <source>`.
 
+## Messages
+
+The user can type a message at the foot of your board's tab. `board wait` prints it as `<id> board.md message: <text>`, with no block. Act on it, usually by changing the board. Reply only when the user needs an answer, with a block that names the message:
+
+### `reply`
+
+````
+```reply to=5a33c3
+replies:
+  - Added the rollback step to the plan above.
+```
+````
+
+`to:` is the message id. The page shows the replies on that message's row and draws nothing in place. Then `board ack` the message as you would an answer.
+
 ## Other commands
 
-`board status` lists your boards and each block's state: open, queued, sent, applied, or changed. `board end` greys out your boards when you finish.
+`board status` lists your boards and each block's state: open, queued, sent, applied, or changed. `board end` removes your tabs from the page when you finish.

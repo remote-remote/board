@@ -3,9 +3,14 @@ const root = document.getElementById("root");
 const sendBtn = document.getElementById("send");
 const conn = document.getElementById("conn");
 const summary = document.getElementById("summary");
+const tabBar = document.getElementById("tabs");
 
 let view = null;
-let scrolled = false;
+const TAB_KEY = "board-tab";
+/** The board id whose tab is shown. Set by a click, a `#board-<id>` link, or `pickTab` when it is not on the page. */
+let selected = null;
+/** A linked board whose tab has not reached the page yet, as when the link is opened right after `board ask`. */
+let wanted = null;
 /** Per-block drafts the user has not queued yet, keyed board/block. */
 const drafts = new Map();
 const openDetails = new Set();
@@ -146,29 +151,58 @@ function controls(key, seg, d) {
   return "";
 }
 
-function answerBlock(boardId, seg, ended) {
+/** A checklist lists every item, so what was left unchecked shows too. Other answers are their label. */
+function fullAnswer(b, value) {
+  if (b.type !== "checklist" || !Array.isArray(value)) return esc(valueLabel(b, value));
+  const picked = new Set(value);
+  return `<ul class="pick-list">${b.items
+    .map((o) => `<li class="${picked.has(o.key) ? "picked" : ""}"><span class="pick-mark">${picked.has(o.key) ? "✓" : ""}</span>${esc(o.label)}</li>`)
+    .join("")}</ul>`;
+}
+
+/** An answered block folds to one line, so what still needs the user stands out. It opens to the note, replies, and a change. */
+function answeredRow(key, seg) {
+  const b = seg.block;
+  const a = seg.answer;
+  const dk = `${key}:answered`;
+  return `<details class="block answer answered-row st-${seg.state}" id="b-${esc(key)}" data-details="${esc(dk)}" ${openDetails.has(dk) ? "open" : ""}>
+    <summary><span class="done-mark ${seg.state}" title="${STATE_BADGE[seg.state]}"></span>
+      ${
+        b.outcome
+          ? `<span class="row-q row-outcome" title="${esc(b.outcome)}">${esc(b.outcome)}</span>`
+          : `<span class="row-q" title="${esc(b.question)}">${esc(b.question)}</span>
+      <span class="row-a" title="${esc(valueLabel(b, a.value))}">${esc(valueLabel(b, a.value))}</span>`
+      }
+      <span class="muted row-when">${seg.state} ${ago(a.sentAt)}</span></summary>
+    <div class="row-body">
+      <div class="row-full-q">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
+      <div class="row-full-a">${fullAnswer(b, a.value)}${a.note ? `<div class="muted">Note: ${esc(a.note)}</div>` : ""}</div>
+      ${replies(b)}
+      <button class="btn ghost sm" data-action="edit" data-key="${esc(key)}">Change answer</button>
+    </div></details>`;
+}
+
+const isAnsweredRow = (boardId, seg) => (seg.state === "sent" || seg.state === "applied") && !draft(`${boardId}/${seg.block.id}`).editing;
+
+function answerBlock(boardId, seg) {
   const b = seg.block;
   const key = `${boardId}/${b.id}`;
   const d = draft(key);
-  const collapsed = (seg.state === "sent" || seg.state === "applied") && !d.editing;
+  if (isAnsweredRow(boardId, seg)) return answeredRow(key, seg);
   const prev = seg.answer;
   let status = "";
   if (seg.state === "changed" && prev) {
     status = `<div class="banner warn">The agent changed this after you answered <b>${esc(valueLabel(b, prev.value))}</b> ${ago(prev.sentAt)}. Answer again.</div>`;
   }
-  const inner = collapsed
-    ? `<div class="answered"><span class="done-mark ${seg.state}"></span> <b>${esc(valueLabel(b, prev.value))}</b>${prev.note ? ` <span class="muted">· ${esc(prev.note)}</span>` : ""}
-        <span class="muted">· ${seg.state === "applied" ? "applied" : "sent"} ${ago(prev.sentAt)}</span>
-        <button class="btn ghost sm" data-action="edit" data-key="${esc(key)}">Change answer</button></div>`
-    : `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
+  const inner = `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
        ${seg.state === "queued" ? `<button class="btn ghost sm" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : ""}
        ${d.editing ? `<button class="btn ghost sm" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : ""}`;
-  return `<section class="block answer st-${seg.state} ${collapsed ? "collapsed" : ""}" id="b-${esc(key)}">
+  return `<section class="block answer st-${seg.state}" id="b-${esc(key)}">
     <div class="block-head"><span class="type">${esc(b.type)}</span>${badge(STATE_TONE[seg.state], STATE_BADGE[seg.state])}
       <span class="bid">${esc(b.id)}</span></div>
     <div class="question">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
-    ${b.type === "approve" && !collapsed ? pointerView(key + ":ptr", b, seg.pointer) : ""}
-    <fieldset ${ended ? "disabled" : ""}>${inner}</fieldset>
+    ${b.type === "approve" ? pointerView(key + ":ptr", b, seg.pointer) : ""}
+    <fieldset>${inner}</fieldset>
     ${replies(b)}
   </section>`;
 }
@@ -415,6 +449,7 @@ function timelineView(boardId, seg) {
 
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
+  if (b.type === "reply") return ""; // shown on its message's row
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
   if (b.type === "mermaid") return diagramView(b);
@@ -425,7 +460,7 @@ function infoBlock(boardId, seg, i) {
   return `<div class="block pointer">${pointerView(key, b, seg.pointer)}${replies(b)}</div>`;
 }
 
-function boardView(s, bd) {
+function boardView(bd) {
   const counts = Object.entries(bd.counts)
     .filter(([, n]) => n)
     .map(([k, n]) => `<span class="count ${STATE_TONE[k]}"><span class="dot"></span>${n} ${STATE_LABEL[k]}</span>`)
@@ -433,41 +468,89 @@ function boardView(s, bd) {
   const issues = bd.issues.length
     ? `<div class="banner err">The board file has problems the agent must fix: <ul>${bd.issues.map((i) => `<li>line ${i.line}: ${esc(i.message)}</li>`).join("")}</ul></div>`
     : "";
+  // Answered blocks leave the flow for the sidebar, so the main column holds only what still needs the user.
+  const aside = [];
   const body = bd.missing
     ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>`
     : bd.segments
-        .map((seg, i) => (seg.kind === "prose" ? `<div class="prose">${seg.html}</div>` : seg.state ? answerBlock(bd.id, seg, s.ended) : infoBlock(bd.id, seg, i)))
+        .map((seg, i) => {
+          if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
+          if (!seg.state) return infoBlock(bd.id, seg, i);
+          const html = answerBlock(bd.id, seg);
+          if (!isAnsweredRow(bd.id, seg)) return html;
+          aside.push(html);
+          return "";
+        })
         .join("");
-  return `<article class="board" id="board-${esc(bd.id)}">
+  const msgs = messagesView(bd);
+  const answered = aside.length ? `<h3>Answered <span class="muted">${aside.length}</span></h3>${aside.join("")}` : "";
+  const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
+  const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
+  return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
-      <div class="counts">${counts}</div>
-      <button class="btn ghost sm" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the page">Dismiss</button></header>
-    ${issues}${body}</article>`;
+      <div class="counts">${counts}</div></header>
+    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}</div>${side}</div>${msgs.composer}</article>`;
 }
 
-function render() {
+/** Messages the user sent from this tab, folded like answered blocks, then the box to send another. */
+function messagesView(bd) {
+  const key = `${bd.id}/:message`;
+  const d = draft(key);
+  const rows = bd.messages
+    .map((m) => {
+      const dk = `${bd.id}/:message/${m.id}`;
+      const state = m.acked ? "applied" : "sent";
+      return `<details class="block answer answered-row message-row" data-details="${esc(dk)}" ${openDetails.has(dk) ? "open" : ""}>
+        <summary><span class="done-mark ${state}" title="${STATE_BADGE[state]}"></span>
+          <span class="row-q row-outcome message-q" title="${esc(m.text)}">${esc(m.text)}</span>
+          ${m.replies.length ? `<span class="muted row-when">${m.replies.length} ${m.replies.length === 1 ? "reply" : "replies"}</span>` : ""}
+          <span class="muted row-when">${state} ${ago(m.sentAt)}</span></summary>
+        <div class="row-body"><div class="row-full-a message-text">${esc(m.text)}</div>${replies(m)}</div></details>`;
+    })
+    .join("");
+  return { rows, composer: `
+    <div class="composer">
+      <textarea class="message-box" rows="1" placeholder="Message the agent about this board" data-field="message" data-key="${esc(key)}" data-focus="${esc(key)}">${esc(d.message ?? "")}</textarea>
+      <button class="btn primary sm" data-action="send-message" data-key="${esc(key)}" ${d.message?.trim() ? "" : "disabled"}>Send</button>
+    </div>` };
+}
+
+async function sendMessage(key) {
+  const d = draft(key);
+  const text = d.message?.trim();
+  if (!text) return;
+  const r = await fetch("/api/message", { method: "POST", body: JSON.stringify({ board: key.split("/")[0], text }) });
+  if (r.ok) d.message = "";
+  render();
+}
+
+// The page does not scroll; each tab's columns do, and neither a re-render nor a tab switch may reset them.
+// A hidden column reads as 0, so only the shown tab's columns are recorded.
+const scrolls = new Map();
+
+/** `pick` is a tab the user just chose; render scrolls the tab bar to it. */
+function render(pick) {
   if (!view) return;
   const active = document.activeElement?.dataset?.focus;
   const sel = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  const scrollY = window.scrollY;
+  for (const el of root.querySelectorAll("[data-scroll]")) if (!el.closest("[hidden]")) scrolls.set(el.dataset.scroll, el.scrollTop);
 
-  let open = 0;
-  for (const s of view.sessions) for (const b of s.boards) open += b.counts.open + b.counts.changed;
-  summary.textContent = view.sessions.length ? `${open} waiting on you` : "";
+  const tabs = ordered(view.tabs.filter((t) => !t.ended));
+  const open = tabs.reduce((n, t) => n + t.open, 0);
+  summary.textContent = tabs.length ? `${open} waiting on you` : "";
   sendBtn.disabled = view.queued === 0;
   sendBtn.textContent = view.queued ? `Send ${view.queued} queued` : "Nothing queued";
   document.title = open ? `(${open}) Board` : "Board";
 
+  const was = selected;
+  if (pick) selected = pick;
+  pickTab(tabs);
+  tabBar.hidden = !tabs.length;
+  tabBar.innerHTML = tabs.map(tabButton).join("");
+  if (selected !== was) tabBar.querySelector(".tab.is-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   mockupBlocks.clear();
-  const html = view.sessions.length
-    ? view.sessions
-        .map(
-          (s) => `<section class="session ${s.ended ? "ended" : ""}">
-          <h2>${esc(s.label)} <code>${esc(s.session.slice(0, 8))}</code> <span class="path">${esc(s.cwd)}</span>
-            ${s.ended ? badge("danger", "Session ended: answers will not be delivered") : ""}</h2>
-          ${s.boards.map((bd) => boardView(s, bd)).join("")}</section>`,
-        )
-        .join("")
+  const html = tabs.length
+    ? tabs.map(boardView).join("")
     : `<p class="empty">Nothing waiting. Agents post here with <code>board ask board.md</code>.</p>`;
   parkFrames();
   root.innerHTML = html;
@@ -482,12 +565,87 @@ function render() {
       if (sel) el.setSelectionRange(sel[0], sel[1]);
     }
   }
-  window.scrollTo(0, scrollY);
-  if (!scrolled && location.hash) {
-    document.querySelector(location.hash)?.scrollIntoView();
-    scrolled = true;
-  }
+  for (const el of root.querySelectorAll("[data-scroll]")) el.scrollTop = scrolls.get(el.dataset.scroll) ?? 0;
 }
+
+const hashBoard = () => /^#board-([0-9a-f]+)$/.exec(location.hash)?.[1];
+wanted = hashBoard() ?? null;
+
+/** Takes a linked board once its tab arrives, else keeps the shown tab, else the last tab picked, the first with open questions, or the first. */
+function pickTab(tabs) {
+  const shown = (id) => id && tabs.some((t) => t.id === id);
+  if (shown(wanted)) {
+    [selected, wanted] = [wanted, null];
+    localStorage.setItem(TAB_KEY, selected);
+  }
+  if (shown(selected)) return;
+  const remembered = localStorage.getItem(TAB_KEY);
+  selected = (shown(remembered) ? remembered : (tabs.find((t) => t.open) ?? tabs[0])?.id) ?? null;
+}
+
+const ORDER_KEY = "board-tab-order";
+/** The user's drag order, kept in this browser. A tab it does not list keeps its posted place after the listed ones. */
+function ordered(tabs) {
+  const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]");
+  const rank = (t) => {
+    const i = saved.indexOf(t.id);
+    return i < 0 ? saved.length : i;
+  };
+  return tabs.map((t, i) => [t, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([t]) => t);
+}
+
+let dragging = null;
+tabBar.addEventListener("dragstart", (e) => {
+  dragging = e.target.closest(".tab")?.dataset.id ?? null;
+  e.dataTransfer.effectAllowed = "move";
+});
+tabBar.addEventListener("dragover", (e) => {
+  if (!dragging) return;
+  e.preventDefault();
+  const over = e.target.closest(".tab");
+  for (const t of tabBar.querySelectorAll(".tab")) t.classList.toggle("drop-before", t === over && over.dataset.id !== dragging);
+});
+tabBar.addEventListener("dragend", () => {
+  dragging = null;
+  for (const t of tabBar.querySelectorAll(".drop-before")) t.classList.remove("drop-before");
+});
+tabBar.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const over = e.target.closest(".tab")?.dataset.id;
+  const ids = [...tabBar.querySelectorAll(".tab")].map((t) => t.dataset.id).filter((id) => id !== dragging);
+  if (!dragging) return;
+  // Dropped on a tab: the dragged one goes before it. Dropped on the empty end of the bar: it goes last.
+  const at = over && over !== dragging ? ids.indexOf(over) : ids.length;
+  ids.splice(at, 0, dragging);
+  localStorage.setItem(ORDER_KEY, JSON.stringify(ids));
+  dragging = null;
+  render();
+});
+
+function tabButton(t) {
+  const on = t.id === selected;
+  const count = t.open ? `<span class="tab-count" title="${t.open} waiting on you">${t.open}</span>` : "";
+  return `<div class="tab ${on ? "is-selected" : ""}" draggable="true" data-id="${esc(t.id)}">
+    <button class="tab-pick" role="tab" aria-selected="${on}" data-tab="${esc(t.id)}" title="${esc(t.file)}"><span class="tab-name">${esc(t.name)}</span>${count}</button>
+    <button class="tab-close" data-dismiss="${esc(t.id)}" title="Remove from the page" aria-label="Remove ${esc(t.name)} from the page">×</button></div>`;
+}
+
+function selectTab(id) {
+  if (!id) return;
+  if (!view?.tabs.some((t) => t.id === id && !t.ended)) return void (wanted = id);
+  wanted = null;
+  if (id === selected) return;
+  localStorage.setItem(TAB_KEY, id);
+  history.replaceState(null, "", `#board-${id}`);
+  render(id);
+}
+
+tabBar.addEventListener("click", async (e) => {
+  const dismiss = e.target.closest("[data-dismiss]")?.dataset.dismiss;
+  if (dismiss) return void (await post("/api/dismiss", { board: dismiss }));
+  selectTab(e.target.closest("[data-tab]")?.dataset.tab);
+});
+addEventListener("hashchange", () => selectTab(hashBoard()));
 
 function autosize(t) {
   t.style.height = "auto";
@@ -496,9 +654,8 @@ function autosize(t) {
 
 function findSeg(key) {
   const [boardId, blockId] = key.split("/");
-  for (const s of view.sessions)
-    for (const bd of s.boards)
-      if (bd.id === boardId) return { bd, seg: bd.segments.find((x) => x.kind === "block" && x.block.id === blockId) };
+  for (const bd of view.tabs)
+    if (bd.id === boardId) return { bd, seg: bd.segments.find((x) => x.kind === "block" && x.block.id === blockId) };
   return {};
 }
 
@@ -545,9 +702,9 @@ root.addEventListener("click", async (e) => {
     }
     await queue(key, el.dataset.value);
   }
+  if (action === "send-message") return sendMessage(key);
   if (action === "edit") draft(key).editing = true;
   if (action === "cancel-edit") draft(key).editing = false;
-  if (action === "dismiss") await post("/api/dismiss", { board: el.dataset.board });
   render();
 });
 
@@ -558,6 +715,7 @@ root.addEventListener("input", (e) => {
   autosize(t);
   const key = t.dataset.key;
   draft(key)[t.dataset.field] = t.value;
+  if (t.dataset.field === "message") t.parentElement.querySelector('[data-action="send-message"]').disabled = !t.value.trim();
   if (t.dataset.field === "text") {
     const btn = t.parentElement.querySelector('[data-action="queue-text"]');
     if (btn) {
@@ -593,7 +751,14 @@ async function send() {
 }
 sendBtn.addEventListener("click", send);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+  if (e.key !== "Enter") return;
+  // In the message box Enter sends the message and Shift+Enter adds a line. Elsewhere Cmd+Enter sends the queued answers.
+  if (e.target.dataset?.field === "message") {
+    if (e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    return void sendMessage(e.target.dataset.key);
+  }
+  if (e.metaKey || e.ctrlKey) send();
 });
 
 const THEME_KEY = "board-theme";

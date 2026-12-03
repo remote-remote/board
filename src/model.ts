@@ -36,6 +36,15 @@ export type ViewSegment =
       answer?: Answer & { acked: boolean };
     };
 
+export interface ViewMessage {
+  id: string;
+  text: string;
+  sentAt: string;
+  acked: boolean;
+  /** From the board's `reply to=<id>` block. */
+  replies: string[];
+}
+
 export interface ViewBoard {
   id: string;
   file: string;
@@ -45,18 +54,24 @@ export interface ViewBoard {
   issues: Issue[];
   segments: ViewSegment[];
   counts: Record<BlockState, number>;
+  /** Messages the user sent from this tab to its current session, oldest first. */
+  messages: ViewMessage[];
 }
 
-export interface ViewSession {
+/** One board file. Tabs keep the order their files were first posted. */
+export interface ViewTab extends ViewBoard {
+  name: string;
   session: string;
   cwd: string;
-  label: string;
+  /** The page hides an ended session's tab: whatever is left on it, nobody will act on. */
   ended: boolean;
-  boards: ViewBoard[];
+  /** Blocks waiting on the user: open or changed since answered. */
+  open: number;
 }
 
 export interface View {
-  sessions: ViewSession[];
+  tabs: ViewTab[];
+  /** Answers queued on live tabs: what Send would send. */
   queued: number;
 }
 
@@ -68,13 +83,23 @@ function viewHash(block: Block, pointer?: Resolved): string {
 
 export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, answers: Answer[], acks: Set<string>): ViewBoard {
   const counts: Record<BlockState, number> = { open: 0, queued: 0, sent: 0, applied: 0, changed: 0 };
+  const sent = answers.filter((a) => a.board === entry.id && a.type === "message");
+  const message = (replies: Map<string, string[]>) => (a: Answer): ViewMessage => ({
+    id: a.id,
+    text: String(a.value),
+    sentAt: a.sentAt,
+    acked: acks.has(a.id),
+    replies: replies.get(a.id) ?? [],
+  });
   const base = { id: entry.id, file: entry.file, registeredAt: entry.registeredAt, counts };
   if (!existsSync(entry.file)) {
-    return { ...base, title: basename(entry.file), missing: true, issues: [], segments: [] };
+    return { ...base, title: basename(entry.file), missing: true, issues: [], segments: [], messages: sent.map(message(new Map())) };
   }
   const parsed = parseBoard(readFileSync(entry.file, "utf8"));
+  const replies = new Map<string, string[]>();
+  for (const seg of parsed.segments) if (seg.kind === "block" && seg.block.type === "reply") replies.set(seg.block.to, seg.block.replies);
   const latest = new Map<string, Answer>();
-  for (const a of answers) if (a.board === entry.id) latest.set(a.block, a);
+  for (const a of answers) if (a.board === entry.id && a.type !== "message") latest.set(a.block, a);
 
   const segments: ViewSegment[] = parsed.segments.map((seg) => {
     if (seg.kind === "prose") return { kind: "prose", html: renderProse(seg.text) };
@@ -101,36 +126,31 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     return { kind: "block", block, pointer, state, queued, answer };
   });
 
-  return { ...base, title: parsed.title ?? basename(entry.file), missing: false, issues: parsed.issues, segments };
+  return { ...base, title: parsed.title ?? basename(entry.file), missing: false, issues: parsed.issues, segments, messages: sent.map(message(replies)) };
 }
 
 export function buildView(): View {
   const queue = readQueue();
   const acks = readAcks();
   const ended = readEnded();
-  const bySession = Map.groupBy(listBoards(), (b) => b.session);
-  const sessions: ViewSession[] = [];
-  for (const [session, entries] of bySession) {
-    const answers = readAnswers(session);
-    const boards = entries
-      .map((e) => buildBoard(e, queue, answers, acks))
-      .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt));
-    const last = entries.at(-1)!;
-    sessions.push({
-      session,
-      cwd: last.cwd,
-      label: basename(last.cwd),
-      ended: ended.has(session) || (last.pid !== undefined && !pidAlive(last.pid)),
-      boards,
-    });
-  }
-  const open = (s: ViewSession) => s.boards.reduce((n, b) => n + b.counts.open + b.counts.changed + b.counts.queued, 0);
-  const first = (s: ViewSession) => s.boards[0]?.registeredAt ?? "";
-  sessions.sort(
-    (a, b) =>
-      Number(a.ended) - Number(b.ended) ||
-      Number(open(b) > 0) - Number(open(a) > 0) ||
-      first(a).localeCompare(first(b)),
-  );
-  return { sessions, queued: Object.keys(queue).length };
+  const answers = new Map<string, Answer[]>();
+  const tabs = listBoards().map((e): ViewTab => {
+    if (!answers.has(e.session)) answers.set(e.session, readAnswers(e.session));
+    const bd = buildBoard(e, queue, answers.get(e.session)!, acks);
+    return {
+      ...bd,
+      name: e.tab ?? bd.title,
+      session: e.session,
+      cwd: e.cwd,
+      ended: ended.has(e.session) || (e.pid !== undefined && !pidAlive(e.pid)),
+      open: bd.counts.open + bd.counts.changed,
+    };
+  });
+  const live = new Set(tabs.filter((t) => !t.ended).map((t) => t.id));
+  return { tabs, queued: Object.values(queue).filter((q) => live.has(q.board)).length };
+}
+
+/** The shown tab, from another file, that already has this name. A file is one tab, so `board ask` refuses the name. */
+export function tabTaken(name: string, id: string): ViewTab | undefined {
+  return buildView().tabs.find((t) => t.id !== id && !t.ended && t.name === name);
 }

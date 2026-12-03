@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { checkFile } from "../src/check.ts";
-import { buildView, type ViewSegment } from "../src/model.ts";
+import { buildView, tabTaken, type ViewSegment } from "../src/model.ts";
 import type { AddressInfo } from "node:net";
 import { serve } from "../src/server.ts";
 import { codeVersion } from "../src/version.ts";
-import { ack, dismissBoard, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
+import { ack, boardId, dismissBoard, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
 
 const fence = "```";
 let dir: string;
@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 const blockSeg = (id: string) => {
-  const segs = buildView().sessions.flatMap((s) => s.boards.flatMap((b) => b.segments));
+  const segs = buildView().tabs.flatMap((t) => t.segments);
   return segs.find((s) => s.kind === "block" && s.block.id === id) as Extract<ViewSegment, { kind: "block" }>;
 };
 
@@ -144,7 +144,7 @@ describe("answer loop", () => {
     writeFileSync(board, `${fence}mermaid\ngraph TD\n  a --> b\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);
     registerBoard(board, "s1", dir);
     const view = buildView();
-    const [bd] = view.sessions[0].boards;
+    const [bd] = view.tabs;
     expect(bd.segments[0]).toMatchObject({ kind: "block", block: { type: "mermaid", source: "graph TD\n  a --> b" } });
     expect(bd.segments[0]).not.toHaveProperty("state");
     expect(bd.counts.open).toBe(1);
@@ -278,7 +278,7 @@ describe("answer loop", () => {
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}html title=Mockup\n<p>Hi</p>\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);
     registerBoard(board, "s1", dir);
-    const [bd] = buildView().sessions[0].boards;
+    const [bd] = buildView().tabs;
     expect(bd.issues).toEqual([]);
     expect(bd.segments[0]).toMatchObject({ kind: "block", block: { type: "html", title: "Mockup", html: "<p>Hi</p>" } });
     expect(bd.segments[0]).not.toHaveProperty("state");
@@ -290,10 +290,10 @@ describe("answer loop", () => {
     writeFileSync(join(dir, "card.html"), "<p>One</p>");
     writeFileSync(board, `${fence}html path=card.html\n${fence}\n${fence}question id=q\nquestion: Q?\n${fence}\n`);
     registerBoard(board, "s1", dir);
-    const html = () => buildView().sessions[0].boards[0].segments[0] as Extract<ViewSegment, { kind: "block" }>;
+    const html = () => buildView().tabs[0].segments[0] as Extract<ViewSegment, { kind: "block" }>;
     const first = html();
     expect(first.block).toMatchObject({ type: "html", path: "card.html", html: "<p>One</p>" });
-    setQueued({ board: buildView().sessions[0].boards[0].id, block: "q", value: "yes", hash: blockSeg("q").block.hash, queuedAt: "" });
+    setQueued({ board: buildView().tabs[0].id, block: "q", value: "yes", hash: blockSeg("q").block.hash, queuedAt: "" });
     sendQueued(listBoards(), new Map());
 
     writeFileSync(join(dir, "card.html"), "<p>Two</p>");
@@ -311,7 +311,7 @@ describe("answer loop", () => {
     writeFileSync(join(dir, "card.html"), "<p>One</p>");
     writeFileSync(board, `${fence}html path=card.html\n${fence}\n`);
     registerBoard(board, "s1", dir);
-    const html = () => buildView().sessions[0].boards[0].segments[0] as Extract<ViewSegment, { kind: "block" }>;
+    const html = () => buildView().tabs[0].segments[0] as Extract<ViewSegment, { kind: "block" }>;
     expect(html().error).toBeUndefined();
 
     writeFileSync(join(dir, "card.html"), `<link rel="stylesheet" href="https://cdn.example/x.css"><p>One</p>`);
@@ -325,17 +325,116 @@ describe("answer loop", () => {
     expect(html().error).toBeUndefined();
   });
 
-  it("marks a session ended", () => {
+  it("marks a tab ended with its session", () => {
     const board = join(dir, "board.md");
     writeFileSync(board, `${fence}question id=q\nquestion: Why?\n${fence}\n`);
     registerBoard(board, "s1", dir);
     registerBoard(join(dir, "other.md"), "s2", dir, 999_999_999);
     endSession("s1");
     const v = buildView();
-    expect(v.sessions.map((s) => [s.session, s.ended])).toEqual([
+    expect(v.tabs.map((t) => [t.session, t.ended])).toEqual([
       ["s1", true],
       ["s2", true],
     ]);
-    expect(v.sessions[1].boards[0].missing).toBe(true);
+    expect(v.tabs[1].missing).toBe(true);
+  });
+});
+
+describe("tabs", () => {
+  const q = (title: string) => `# ${title}\n\n${fence}question id=q\nquestion: Why?\n${fence}\n`;
+
+  it("names a tab by --tab, or by the board's title, and counts what waits on the user", () => {
+    writeFileSync(join(dir, "a.md"), q("Alpha"));
+    writeFileSync(join(dir, "b.md"), q("Beta"));
+    registerBoard(join(dir, "a.md"), "s1", dir, undefined, "repo task");
+    registerBoard(join(dir, "b.md"), "s1", dir);
+    expect(buildView().tabs.map((t) => [t.name, t.open])).toEqual([
+      ["repo task", 1],
+      ["Beta", 1],
+    ]);
+  });
+
+  it("keeps a re-posted file's tab in place and moves it to the new session", () => {
+    writeFileSync(join(dir, "a.md"), q("A"));
+    writeFileSync(join(dir, "b.md"), q("B"));
+    registerBoard(join(dir, "a.md"), "s1", dir, undefined, "a");
+    registerBoard(join(dir, "b.md"), "s1", dir, undefined, "b");
+    registerBoard(join(dir, "a.md"), "s2", dir, undefined, "a");
+    expect(buildView().tabs.map((t) => [t.name, t.session])).toEqual([
+      ["a", "s2"],
+      ["b", "s1"],
+    ]);
+  });
+
+  it("keeps a re-posted file's tab name when the re-post gives none", () => {
+    writeFileSync(join(dir, "a.md"), q("Alpha"));
+    registerBoard(join(dir, "a.md"), "s1", dir, undefined, "mail");
+    registerBoard(join(dir, "a.md"), "s2", dir);
+    expect(buildView().tabs.map((t) => t.name)).toEqual(["mail"]);
+    registerBoard(join(dir, "a.md"), "s3", dir, undefined, "inbox");
+    expect(buildView().tabs.map((t) => t.name)).toEqual(["inbox"]);
+  });
+
+  it("finds a tab name another live file holds, and frees it once that session ends", () => {
+    writeFileSync(join(dir, "a.md"), q("A"));
+    const a = registerBoard(join(dir, "a.md"), "s1", dir, undefined, "t");
+    const b = boardId(join(dir, "b.md"));
+    expect(tabTaken("t", b)?.file).toBe(a.file);
+    expect(tabTaken("t", a.id)).toBeUndefined();
+    expect(tabTaken("other", b)).toBeUndefined();
+    endSession("s1");
+    expect(tabTaken("t", b)).toBeUndefined();
+  });
+
+  it("holds an answer queued on an ended tab until a session re-posts the board", async () => {
+    writeFileSync(join(dir, "a.md"), q("A"));
+    const entry = registerBoard(join(dir, "a.md"), "s1", dir);
+    setQueued({ board: entry.id, block: "q", value: "x", hash: blockSeg("q").block.hash, queuedAt: "" });
+    endSession("s1");
+    expect(buildView().queued).toBe(0);
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const send = () => fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/send`, { method: "POST", body: "{}" });
+    try {
+      await send();
+      expect(Object.keys(readQueue())).toHaveLength(1);
+      expect(readAnswers("s1")).toEqual([]);
+
+      registerBoard(join(dir, "a.md"), "s2", dir);
+      expect(buildView().queued).toBe(1);
+      await send();
+      expect(readAnswers("s2")).toMatchObject([{ block: "q", value: "x" }]);
+      expect(readQueue()).toEqual({});
+    } finally {
+      server.close();
+    }
+  });
+
+  it("sends a message at once, prints it from board wait, and shows the agent's reply and ack on its row", async () => {
+    writeFileSync(join(dir, "a.md"), q("A"));
+    const entry = registerBoard(join(dir, "a.md"), "s1", dir);
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (body: unknown) => fetch(base + "/api/message", { method: "POST", body: JSON.stringify(body) });
+    let id: string;
+    try {
+      expect((await post({ board: entry.id, text: "  " })).status).toBe(400);
+      const r = await post({ board: entry.id, text: "Add a test for X" });
+      id = ((await r.json()) as { id: string }).id;
+      expect(readQueue()).toEqual({});
+      endSession("s1");
+      expect((await post({ board: entry.id, text: "late" })).status).toBe(409);
+    } finally {
+      server.close();
+    }
+    const out = execFileSync("node", ["--no-warnings", join(import.meta.dirname, "../src/cli.ts"), "wait", "--session", "s1", "--timeout", "1s"], { encoding: "utf8" });
+    expect(out).toContain(`${id} a.md message: Add a test for X`);
+
+    writeFileSync(join(dir, "a.md"), `${q("A")}\n${fence}reply to=${id}\nreplies:\n  - Added\n${fence}\n`);
+    ack([id]);
+    const [t] = buildView().tabs;
+    expect(t.messages).toEqual([expect.objectContaining({ id, text: "Add a test for X", acked: true, replies: ["Added"] })]);
+    expect(t.counts.open).toBe(1);
   });
 });
