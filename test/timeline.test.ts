@@ -177,6 +177,21 @@ describe("readTimeline", () => {
     expect(r.ok && r.items[0]).toMatchObject({ held: false, when: "12-02 10:00", extra: "shipped" });
   });
 
+  it("shows a usage line's cost, keeps the whole line, and marks a partial total", () => {
+    item("done", "a.md", "# A\n\n- usage: 10.1M tokens (9.7M cache reads), ~$6.54 at API prices read 2026-12-03\n- done: 2026-12-03 10:03\n");
+    item("done", "b.md", "# B\n\n- done: 2026-12-03 11:00\n- usage: 2.0M tokens (1.8M cache reads), ~$1.20 at API prices read 2026-12-03; partial, no price for claude-x\n");
+    item("active", "c.md", "# C\n\n- usage: about a dollar\n");
+    item("active", "d.md", "# D\n\n- usage: \n");
+    const r = readTimeline(dir, dir);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.items.map((i) => [i.id, i.usage])).toEqual([
+      ["a", { label: "~$6.54", partial: false, line: "10.1M tokens (9.7M cache reads), ~$6.54 at API prices read 2026-12-03" }],
+      ["b", { label: "~$1.20", partial: true, line: "2.0M tokens (1.8M cache reads), ~$1.20 at API prices read 2026-12-03; partial, no price for claude-x" }],
+      ["c", { label: "about a dollar", partial: false, line: "about a dollar" }],
+      ["d", undefined],
+    ]);
+  });
+
   it("falls back to the id for an item with no title", () => {
     item("queued", "010-bare.md", "");
     const r = readTimeline(dir, dir);
