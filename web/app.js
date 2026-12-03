@@ -438,6 +438,7 @@ function timelineView(boardId, seg) {
 
 function infoBlock(boardId, seg, i) {
   const b = seg.block;
+  if (b.type === "reply") return ""; // shown on its message's row
   const key = `${boardId}/${b.id ?? "#" + i}`;
   if (b.type === "timeline") return timelineView(boardId, seg);
   if (b.type === "mermaid") return diagramView(b);
@@ -464,7 +465,39 @@ function boardView(bd) {
   return `<article class="board" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
     <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
-    ${issues}${body}</article>`;
+    ${issues}${body}${messagesView(bd)}</article>`;
+}
+
+/** Messages the user sent from this tab, folded like answered blocks, then the box to send another. */
+function messagesView(bd) {
+  const key = `${bd.id}/:message`;
+  const d = draft(key);
+  const rows = bd.messages
+    .map((m) => {
+      const dk = `${bd.id}/:message/${m.id}`;
+      const state = m.acked ? "applied" : "sent";
+      return `<details class="block answer answered-row message-row" data-details="${esc(dk)}" ${openDetails.has(dk) ? "open" : ""}>
+        <summary><span class="done-mark ${state}" title="${STATE_BADGE[state]}"></span>
+          <span class="row-q row-outcome message-q" title="${esc(m.text)}">${esc(m.text)}</span>
+          ${m.replies.length ? `<span class="muted row-when">${m.replies.length} ${m.replies.length === 1 ? "reply" : "replies"}</span>` : ""}
+          <span class="muted row-when">${state} ${ago(m.sentAt)}</span></summary>
+        <div class="row-body"><div class="row-full-a message-text">${esc(m.text)}</div>${replies(m)}</div></details>`;
+    })
+    .join("");
+  return `<section class="messages">${rows}
+    <div class="composer">
+      <textarea class="message-box" rows="1" placeholder="Message the agent about this board" data-field="message" data-key="${esc(key)}" data-focus="${esc(key)}">${esc(d.message ?? "")}</textarea>
+      <button class="btn primary sm" data-action="send-message" data-key="${esc(key)}" ${d.message?.trim() ? "" : "disabled"}>Send</button>
+    </div></section>`;
+}
+
+async function sendMessage(key) {
+  const d = draft(key);
+  const text = d.message?.trim();
+  if (!text) return;
+  const r = await fetch("/api/message", { method: "POST", body: JSON.stringify({ board: key.split("/")[0], text }) });
+  if (r.ok) d.message = "";
+  render();
 }
 
 /** `pick` is a tab the user just chose; render scrolls the tab bar to it. */
@@ -601,6 +634,7 @@ root.addEventListener("click", async (e) => {
     }
     await queue(key, el.dataset.value);
   }
+  if (action === "send-message") return sendMessage(key);
   if (action === "edit") draft(key).editing = true;
   if (action === "cancel-edit") draft(key).editing = false;
   render();
@@ -613,6 +647,7 @@ root.addEventListener("input", (e) => {
   autosize(t);
   const key = t.dataset.key;
   draft(key)[t.dataset.field] = t.value;
+  if (t.dataset.field === "message") t.parentElement.querySelector('[data-action="send-message"]').disabled = !t.value.trim();
   if (t.dataset.field === "text") {
     const btn = t.parentElement.querySelector('[data-action="queue-text"]');
     if (btn) {
@@ -648,7 +683,10 @@ async function send() {
 }
 sendBtn.addEventListener("click", send);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
+  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+  // In the message box the shortcut sends the message, not the queued answers.
+  if (e.target.dataset?.field === "message") return void sendMessage(e.target.dataset.key);
+  send();
 });
 
 const THEME_KEY = "board-theme";

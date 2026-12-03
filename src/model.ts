@@ -36,6 +36,15 @@ export type ViewSegment =
       answer?: Answer & { acked: boolean };
     };
 
+export interface ViewMessage {
+  id: string;
+  text: string;
+  sentAt: string;
+  acked: boolean;
+  /** From the board's `reply to=<id>` block. */
+  replies: string[];
+}
+
 export interface ViewBoard {
   id: string;
   file: string;
@@ -45,6 +54,8 @@ export interface ViewBoard {
   issues: Issue[];
   segments: ViewSegment[];
   counts: Record<BlockState, number>;
+  /** Messages the user sent from this tab to its current session, oldest first. */
+  messages: ViewMessage[];
 }
 
 /** One board file. Tabs keep the order their files were first posted. */
@@ -72,13 +83,23 @@ function viewHash(block: Block, pointer?: Resolved): string {
 
 export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, answers: Answer[], acks: Set<string>): ViewBoard {
   const counts: Record<BlockState, number> = { open: 0, queued: 0, sent: 0, applied: 0, changed: 0 };
+  const sent = answers.filter((a) => a.board === entry.id && a.type === "message");
+  const message = (replies: Map<string, string[]>) => (a: Answer): ViewMessage => ({
+    id: a.id,
+    text: String(a.value),
+    sentAt: a.sentAt,
+    acked: acks.has(a.id),
+    replies: replies.get(a.id) ?? [],
+  });
   const base = { id: entry.id, file: entry.file, registeredAt: entry.registeredAt, counts };
   if (!existsSync(entry.file)) {
-    return { ...base, title: basename(entry.file), missing: true, issues: [], segments: [] };
+    return { ...base, title: basename(entry.file), missing: true, issues: [], segments: [], messages: sent.map(message(new Map())) };
   }
   const parsed = parseBoard(readFileSync(entry.file, "utf8"));
+  const replies = new Map<string, string[]>();
+  for (const seg of parsed.segments) if (seg.kind === "block" && seg.block.type === "reply") replies.set(seg.block.to, seg.block.replies);
   const latest = new Map<string, Answer>();
-  for (const a of answers) if (a.board === entry.id) latest.set(a.block, a);
+  for (const a of answers) if (a.board === entry.id && a.type !== "message") latest.set(a.block, a);
 
   const segments: ViewSegment[] = parsed.segments.map((seg) => {
     if (seg.kind === "prose") return { kind: "prose", html: renderProse(seg.text) };
@@ -105,7 +126,7 @@ export function buildBoard(entry: BoardEntry, queue: Record<string, Queued>, ans
     return { kind: "block", block, pointer, state, queued, answer };
   });
 
-  return { ...base, title: parsed.title ?? basename(entry.file), missing: false, issues: parsed.issues, segments };
+  return { ...base, title: parsed.title ?? basename(entry.file), missing: false, issues: parsed.issues, segments, messages: sent.map(message(replies)) };
 }
 
 export function buildView(): View {

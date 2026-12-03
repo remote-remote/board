@@ -6,10 +6,10 @@ export const EVIDENCE_KINDS = ["measured", "cited", "inferred", "guess"] as cons
 
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type PointerType = (typeof POINTER_TYPES)[number];
-export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline";
+export type BlockType = AnswerType | PointerType | "evidence" | "mermaid" | "html" | "timeline" | "reply";
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
-const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline"]);
+const BLOCK_TYPES = new Set<string>([...ANSWER_TYPES, ...POINTER_TYPES, "evidence", "mermaid", "html", "timeline", "reply"]);
 
 export function isAnswerType(type: string): type is AnswerType {
   return (ANSWER_TYPES as readonly string[]).includes(type);
@@ -76,6 +76,8 @@ export type Block = Base &
     | { type: "mermaid"; title?: string; source: string; /** 1-based line of the source's first line. */ sourceLine: number }
     | { type: "html"; title?: string; html: string; /** A file to read the markup from, in place of a body. The view fills `html` from it. */ path?: string }
     | { type: "timeline"; title?: string; path: string }
+    /** The agent's replies to a message the user sent from the page, which the page shows on that message's row. */
+    | { type: "reply"; to: string }
   );
 
 export type ParsedSegment = { kind: "prose"; text: string; line: number } | { kind: "block"; block: Block };
@@ -178,6 +180,7 @@ export const BLOCK_FIELDS: Record<BlockType, { raw?: true; fields: Record<string
   mermaid: { raw: true, fields: { title: text } },
   html: { raw: true, fields: { title: text, path: text } },
   timeline: { fields: { path: requiredText, title: text } },
+  reply: { fields: { to: requiredText } },
 };
 
 /** Fields every non-raw block takes. */
@@ -322,6 +325,10 @@ export function parseBlock(raw: RawBlock): { block?: Block; issues: Issue[] } {
     }
     case "timeline":
       block = { ...base, type: "timeline", title: str("title"), path: str("path")! };
+      break;
+    case "reply":
+      if (!replies.length) at("`reply` needs `replies:`, the lines to show on the message");
+      block = { ...base, type: "reply", to: str("to")! };
       break;
   }
   return issues.length ? { issues } : { block, issues };

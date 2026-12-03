@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname, extname, join } from "node:path";
 import { isAnswerType } from "./blocks.ts";
 import { buildView, type View } from "./model.ts";
-import { dismissBoard, listBoards, queueKey, sendQueued, setQueued, type AnswerValue } from "./store.ts";
+import { dismissBoard, listBoards, queueKey, sendMessage, sendQueued, setQueued, type AnswerValue } from "./store.ts";
 import { codeVersion, ROOT } from "./version.ts";
 
 const WEB = join(import.meta.dirname, "..", "web");
@@ -112,6 +112,16 @@ export function serve(port: number) {
         else setQueued({ board: b.board, block: b.block, value: b.value, note: b.note, hash: b.hash!, queuedAt: new Date().toISOString() });
         refresh();
         return json(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/api/message") {
+        const b = (await body(req)) as { board?: string; text?: string };
+        const entry = listBoards().find((e) => e.id === b.board);
+        const text = b.text?.trim();
+        if (!entry || !text) return json(res, 400, { error: !entry ? "no such board" : "empty message" });
+        if (buildView().tabs.find((t) => t.id === entry.id)?.ended) return json(res, 409, { error: "the board's session has ended" });
+        const sent = sendMessage(entry, text);
+        refresh();
+        return json(res, 200, { id: sent.id });
       }
       if (req.method === "POST" && url.pathname === "/api/send") {
         const types = new Map<string, string>();

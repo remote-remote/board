@@ -167,6 +167,12 @@ ${fence}
     expect(parseBoard(`${fence}file path=x\noutcome: no\n${fence}`).issues[0].message).toMatch(/unknown field `outcome`/);
   });
 
+  it("reads a reply block's target, and needs replies on it", () => {
+    const ok = parseBoard(`${fence}reply to=a1b2c3\nreplies:\n  - Done\n${fence}`);
+    expect(ok.segments[0]).toMatchObject({ kind: "block", block: { type: "reply", to: "a1b2c3", replies: ["Done"] } });
+    expect(parseBoard(`${fence}reply to=a1b2c3\n${fence}`).issues[0].message).toMatch(/needs `replies:`/);
+  });
+
   it("does not change the hash when only replies change", () => {
     const a = parseBoard(`${fence}question id=q\nquestion: Q\n${fence}`).segments[0];
     const b = parseBoard(`${fence}question id=q\nquestion: Q\nreplies:\n  - Done\n${fence}`).segments[0];

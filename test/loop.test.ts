@@ -392,4 +392,32 @@ describe("tabs", () => {
     expect(sendQueued(live(), new Map())).toMatchObject([{ session: "s2", value: "x" }]);
     expect(readQueue()).toEqual({});
   });
+
+  it("sends a message at once, prints it from board wait, and shows the agent's reply and ack on its row", async () => {
+    writeFileSync(join(dir, "a.md"), q("A"));
+    const entry = registerBoard(join(dir, "a.md"), "s1", dir);
+    const server = serve(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = (body: unknown) => fetch(base + "/api/message", { method: "POST", body: JSON.stringify(body) });
+    let id: string;
+    try {
+      expect((await post({ board: entry.id, text: "  " })).status).toBe(400);
+      const r = await post({ board: entry.id, text: "Add a test for X" });
+      id = ((await r.json()) as { id: string }).id;
+      expect(readQueue()).toEqual({});
+      endSession("s1");
+      expect((await post({ board: entry.id, text: "late" })).status).toBe(409);
+    } finally {
+      server.close();
+    }
+    const out = execFileSync("node", ["--no-warnings", join(import.meta.dirname, "../src/cli.ts"), "wait", "--session", "s1", "--timeout", "1s"], { encoding: "utf8" });
+    expect(out).toContain(`${id} a.md message: Add a test for X`);
+
+    writeFileSync(join(dir, "a.md"), `${q("A")}\n${fence}reply to=${id}\nreplies:\n  - Added\n${fence}\n`);
+    ack([id]);
+    const [t] = buildView().tabs;
+    expect(t.messages).toEqual([expect.objectContaining({ id, text: "Add a test for X", acked: true, replies: ["Added"] })]);
+    expect(t.counts.open).toBe(1);
+  });
 });

@@ -153,6 +153,10 @@ function printAnswers(answers: Answer[]) {
   const boards = new Map(listBoards().map((b) => [b.id, b]));
   const acks = readAcks();
   for (const a of answers) {
+    if (a.type === "message") {
+      console.log(`${a.id} ${basename(a.file)} message: ${a.value}`);
+      continue;
+    }
     const entry = boards.get(a.board);
     let stale = "";
     let label = (k: string) => k;

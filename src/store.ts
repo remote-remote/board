@@ -174,6 +174,23 @@ export function sendQueued(boards: BoardEntry[], types: Map<string, string>): An
   return sent;
 }
 
+/** A message the user typed on a board's tab. It skips the queue and goes to the board's session at once. */
+export function sendMessage(entry: BoardEntry, text: string): Answer {
+  const a: Answer = {
+    id: randomBytes(3).toString("hex"),
+    session: entry.session,
+    board: entry.id,
+    file: entry.file,
+    block: "",
+    type: "message",
+    value: text,
+    hash: "",
+    sentAt: new Date().toISOString(),
+  };
+  appendJsonl(p("answers", `${entry.session}.jsonl`), [a]);
+  return a;
+}
+
 export function readAnswers(session: string): Answer[] {
   return readJsonl<Answer>(p("answers", `${session}.jsonl`));
 }

@@ -147,6 +147,21 @@ claim: All 16 tests pass.
 
 `kind=` is one of `measured`, `cited`, `inferred`, or `guess`, and `source=` is optional. On an answer block, write it inline as `evidence: <kind>, <source>`.
 
+## Messages
+
+The user can type a message at the foot of your board's tab. `board wait` prints it as `<id> board.md message: <text>`, with no block. Act on it, usually by changing the board. Reply only when the user needs an answer, with a block that names the message:
+
+### `reply`
+
+````
+```reply to=5a33c3
+replies:
+  - Added the rollback step to the plan above.
+```
+````
+
+`to:` is the message id. The page shows the replies on that message's row and draws nothing in place. Then `board ack` the message as you would an answer.
+
 ## Other commands
 
 `board status` lists your boards and each block's state: open, queued, sent, applied, or changed. `board end` removes your tabs from the page when you finish.
