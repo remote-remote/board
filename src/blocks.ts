@@ -28,6 +28,8 @@ export interface RawBlock {
   body: string;
   /** 1-based line of the opening fence. */
   line: number;
+  /** 1-based line of the closing fence, or the last line when the block is never closed. */
+  end: number;
   closed: boolean;
 }
 
@@ -127,6 +129,7 @@ export function scan(src: string): Segment[] {
           stray,
           body: lines.slice(i + 1, j).join("\n"),
           line: i + 1,
+          end: Math.min(j + 1, lines.length),
           closed: j < lines.length,
         },
       });

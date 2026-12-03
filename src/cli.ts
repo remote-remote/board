@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, openSync } from "node:fs";
+import { mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parseArgs } from "node:util";
+import { scan } from "./blocks.ts";
 import { checkFile, formatIssues } from "./check.ts";
+import { removeBlocks, setOutcome } from "./edit.ts";
 import { buildBoard, buildView, tabTaken } from "./model.ts";
 import { serve } from "./server.ts";
 import {
@@ -30,7 +32,11 @@ const HELP = `board: a decision board for agent sessions
                                  check a board and post it to the page as its own tab
   board check <file.md>          check a board without posting it
   board wait [--timeout 30m]     block until new answers arrive, print them, exit
-  board ack <id>... | --all      mark answers applied
+  board ack <id> [--outcome <text>]... | --all
+                                 mark answers applied; each --outcome writes what the
+                                 answer before it settled into its block
+  board remove <file.md> <block-id>...
+                                 delete blocks from a board file
   board status [--all]           list this session's boards and block states
   board end                      mark this session ended
   board dismiss <file.md>        remove a board from the page
@@ -42,10 +48,12 @@ State: BOARD_HOME, default \${XDG_STATE_HOME:-~/.local/state}/board. Port: BOARD
 const url = (board?: string) => `http://127.0.0.1:${port()}/${board ? `#board-${board}` : ""}`;
 
 async function main(argv: string[]) {
-  const { values, positionals } = parseArgs({
+  const { values, positionals, tokens } = parseArgs({
     args: argv,
     allowPositionals: true,
+    tokens: true,
     options: {
+      outcome: { type: "string", multiple: true },
       session: { type: "string" },
       open: { type: "boolean" },
       tab: { type: "string" },
@@ -105,14 +113,20 @@ async function main(argv: string[]) {
     case "ack": {
       const session = sessionFrom(values.session);
       const answers = readAnswers(session);
+      if (values.all && values.outcome) return fail("--outcome needs the id it settles; it does not go with --all");
+      const outcomes = values.all ? new Map<string, string>() : pairOutcomes(tokens);
+      if (!outcomes) return fail("each --outcome must follow the id it settles, once: board ack <id> --outcome <text> <id>...");
       const ids = values.all ? answers.slice(0, readCursor(session)).map((a) => a.id) : args;
-      if (!ids.length) return fail("usage: board ack <id>... | --all");
-      const known = new Set(answers.map((a) => a.id));
-      const unknown = ids.filter((id) => !known.has(id));
+      if (!ids.length) return fail("usage: board ack <id> [--outcome <text>]... | --all");
+      const byId = new Map(answers.map((a) => [a.id, a]));
+      const unknown = ids.filter((id) => !byId.has(id));
       if (unknown.length) return fail(`not answers for this session: ${unknown.join(", ")}`);
+      const edits = editOutcomes([...outcomes].map(([id, text]) => ({ answer: byId.get(id)!, text })));
+      if (typeof edits === "string") return fail(edits);
+      for (const [file, src] of edits) writeFileSync(file, src);
       const acked = readAcks();
       ack(ids.filter((id) => !acked.has(id)));
-      return console.log(`acked ${ids.length}`);
+      return console.log(`acked ${ids.length}${outcomes.size ? `, wrote ${outcomes.size} outcome(s)` : ""}`);
     }
     case "status": {
       const session = values.all ? undefined : sessionFrom(values.session);
@@ -136,6 +150,20 @@ async function main(argv: string[]) {
     case "dismiss":
       if (args.length !== 1) return fail("usage: board dismiss <file.md>");
       return console.log((await dismiss(boardId(args[0]))) ? "dismissed" : "not posted");
+    case "remove": {
+      const [file, ...blocks] = args;
+      if (!file || !blocks.length) return fail("usage: board remove <file.md> <block-id>...");
+      let out: string;
+      try {
+        out = removeBlocks(readFileSync(file, "utf8"), blocks);
+      } catch (e) {
+        return fail(`${file}: ${(e as Error).message}; nothing removed`);
+      }
+      writeFileSync(file, out);
+      console.log(`removed ${blocks.join(", ")} from ${basename(file)}`);
+      if (!scan(out).some((s) => s.kind === "block")) console.log(`No blocks left. Run \`board dismiss ${file}\` when the board is done.`);
+      return;
+    }
     case "serve":
       serve(port()).on("error", (e: NodeJS.ErrnoException) => {
         // Two CLIs that both found a stale server each start one, and the one that loses the port exits here.
@@ -148,6 +176,35 @@ async function main(argv: string[]) {
       console.log(HELP);
       if (cmd && !values.help) process.exitCode = 1;
   }
+}
+
+/** Pairs each `--outcome` with the id just before it. Undefined when one has no id before it, or an id has two. */
+function pairOutcomes(tokens: ReturnType<typeof parseArgs>["tokens"] = []): Map<string, string> | undefined {
+  const out = new Map<string, string>();
+  let last: string | undefined;
+  let cmd = false;
+  for (const t of tokens) {
+    if (t.kind === "positional") [last, cmd] = cmd ? [t.value, true] : [undefined, true];
+    else if (t.kind === "option" && t.name === "outcome") {
+      if (last === undefined || out.has(last)) return undefined;
+      out.set(last, t.value ?? "");
+    }
+  }
+  return out;
+}
+
+/** Applies every outcome in memory and returns each file's new text, or the first problem, so a bad id writes nothing. */
+function editOutcomes(edits: { answer: Answer; text: string }[]): Map<string, string> | string {
+  const files = new Map<string, string>();
+  for (const { answer: a, text } of edits) {
+    if (a.type === "message") return `${a.id} is a message, which has no block to write an outcome into; reply with a \`reply to=${a.id}\` block`;
+    try {
+      files.set(a.file, setOutcome(files.get(a.file) ?? readFileSync(a.file, "utf8"), a.block, text));
+    } catch (e) {
+      return `${a.id}: ${basename(a.file)}: ${(e as Error).message}; nothing written or acked`;
+    }
+  }
+  return files;
 }
 
 function printAnswers(answers: Answer[]) {
