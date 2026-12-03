@@ -29,7 +29,17 @@ export interface TimelineItem {
   prUrl?: string;
   /** On an active or review item, the board tab named by `task: <repo>/<handle>`: `<repo> <handle>`. */
   tab?: string;
+  /** The `usage:` header, which the mailroom writes when a task finishes. */
+  usage?: Usage;
   note: string;
+}
+
+export interface Usage {
+  /** What the row shows: the cost, such as "~$6.54", or the whole line when it has no cost. */
+  label: string;
+  /** The total misses something, so the cost is a floor. */
+  partial: boolean;
+  line: string;
 }
 
 export type TimelineResult = { ok: true; items: TimelineItem[] } | { ok: false; error: string };
@@ -117,6 +127,7 @@ function toItem(r: Read): TimelineItem {
     held,
     ...(r.state === "review" ? prOf(r.fields.pr) : {}),
     ...(r.state === "review" || r.state === "active" ? tabOf(r.fields.task) : {}),
+    ...usageOf(r.fields.usage),
     note: r.note,
   };
 }
@@ -133,4 +144,11 @@ function prOf(pr: string | undefined): { pr?: string; prUrl?: string } {
 function tabOf(task: string | undefined): { tab?: string } {
   const m = /^([^/\s]+)\/([^/\s]+)$/.exec(task ?? "");
   return m ? { tab: `${m[1]} ${m[2]}` } : {};
+}
+
+/** Reads the mailroom's line: `<n> tokens (<n> cache reads), ~$X.XX at API prices read <date>`, then `; partial, <why>` when incomplete. */
+function usageOf(line: string | undefined): { usage?: Usage } {
+  if (!line) return {};
+  const cost = /~\$\d[\d,]*(?:\.\d+)?/.exec(line)?.[0];
+  return { usage: { label: cost ?? line, partial: /;\s*partial\b/.test(line), line } };
 }

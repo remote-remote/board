@@ -94,6 +94,7 @@ The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, 
 - `owner: user` tags the row "you", and `owner: retro` tags it "retro". Otherwise `repo:` tags it.
 - `task: <repo>/<handle>` on an active or review item links its title to the tab named `<repo> <handle>`, while that tab's session runs.
 - `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
+- `usage:` shows the task's cost on the row, after any PR link, and on its card. Board takes the first `~$X.XX` in the line, shows the whole line on hover and in the opened row, and marks the cost partial when the line has `; partial`. A line with no cost shows whole.
 
 Board never writes to the directory, so the user cannot change an item from the page. Ask in an answer block next to it.
 
@@ -104,7 +105,7 @@ Board never writes to the directory, so the user cannot change an item from the 
 ```
 ````
 
-Shows each active and review item of a timeline directory as a card: its title, its state, its tag, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline.
+Shows each active and review item of a timeline directory as a card: its title, its state, its tag, its `usage:` cost when it has one, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline.
 
 ## Display blocks
 

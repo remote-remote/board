@@ -425,12 +425,19 @@ function titleLabel(it) {
   return tab ? `<a class="tl-title" href="#board-${esc(tab.id)}">${esc(it.title)}</a>` : `<span class="tl-title">${esc(it.title)}</span>`;
 }
 
+// The cost alone keeps the row short; the whole line shows on hover and in the opened row.
+function usageLabel(it, cls) {
+  const u = it.usage;
+  if (!u) return "";
+  return `<span class="${cls}${u.partial ? " partial" : ""}" title="${esc(u.line)}">${esc(u.partial && u.label !== u.line ? `${u.label}, partial` : u.label)}</span>`;
+}
+
 function timelineRow(key, it) {
   const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
   const k = `${key}/${it.state}/${it.id}`;
   return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${openDetails.has(k) ? "open" : ""}>
-    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
-    <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${paras}</div></details>`;
+    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${usageLabel(it, "tl-usage")}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
+    <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${it.usage ? `<p class="tl-usage-line">Usage: ${esc(it.usage.line)}</p>` : ""}${paras}</div></details>`;
 }
 
 function timelineView(boardId, seg) {
@@ -467,7 +474,7 @@ function cardsView(seg) {
       : `<p class="card-headline muted">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
     return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">
       <div class="card-top">${titleLabel(it)}<span class="card-state">${esc(state)}</span></div>
-      ${it.tag ? `<div class="card-meta">${esc(it.tag)}</div>` : ""}${line}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}</div>`;
+      ${it.tag || it.usage ? `<div class="card-meta">${it.tag ? `<span class="card-tag">${esc(it.tag)}</span>` : ""}${usageLabel(it, "card-usage")}</div>` : ""}${line}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}</div>`;
   };
   const body = t.items.length ? `<div class="card-grid">${t.items.map(card).join("")}</div>` : `<p class="muted">Nothing running.</p>`;
   return `<figure class="block cards">${head}${body}${replies(b)}</figure>`;
