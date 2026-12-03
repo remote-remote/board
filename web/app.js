@@ -3,9 +3,14 @@ const root = document.getElementById("root");
 const sendBtn = document.getElementById("send");
 const conn = document.getElementById("conn");
 const summary = document.getElementById("summary");
+const tabBar = document.getElementById("tabs");
 
 let view = null;
-let scrolled = false;
+const TAB_KEY = "board-tab";
+/** The board id whose tab is shown. Set by a click, a `#board-<id>` link, or `pickTab` when it is not on the page. */
+let selected = null;
+/** A linked board whose tab has not reached the page yet, as when the link is opened right after `board ask`. */
+let wanted = null;
 /** Per-block drafts the user has not queued yet, keyed board/block. */
 const drafts = new Map();
 const openDetails = new Set();
@@ -438,14 +443,14 @@ function boardView(bd) {
     : bd.segments
         .map((seg, i) => (seg.kind === "prose" ? `<div class="prose">${seg.html}</div>` : seg.state ? answerBlock(bd.id, seg) : infoBlock(bd.id, seg, i)))
         .join("");
-  return `<article class="board" id="board-${esc(bd.id)}">
-    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.name)} · ${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
-      <div class="counts">${counts}</div>
-      <button class="btn ghost sm" data-action="dismiss" data-board="${esc(bd.id)}" title="Remove from the page">Dismiss</button></header>
+  return `<article class="board" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === selected ? "" : "hidden"}>
+    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div><div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
+      <div class="counts">${counts}</div></header>
     ${issues}${body}</article>`;
 }
 
-function render() {
+/** `pick` is a tab the user just chose; render scrolls the tab bar to it. */
+function render(pick) {
   if (!view) return;
   const active = document.activeElement?.dataset?.focus;
   const sel = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
@@ -458,6 +463,12 @@ function render() {
   sendBtn.textContent = view.queued ? `Send ${view.queued} queued` : "Nothing queued";
   document.title = open ? `(${open}) Board` : "Board";
 
+  const was = selected;
+  if (pick) selected = pick;
+  pickTab(tabs);
+  tabBar.hidden = !tabs.length;
+  tabBar.innerHTML = tabs.map(tabButton).join("");
+  if (selected !== was) tabBar.querySelector(".tab.is-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   mockupBlocks.clear();
   const html = tabs.length
     ? tabs.map(boardView).join("")
@@ -476,11 +487,46 @@ function render() {
     }
   }
   window.scrollTo(0, scrollY);
-  if (!scrolled && location.hash) {
-    document.querySelector(location.hash)?.scrollIntoView();
-    scrolled = true;
-  }
 }
+
+const hashBoard = () => /^#board-([0-9a-f]+)$/.exec(location.hash)?.[1];
+wanted = hashBoard() ?? null;
+
+/** Takes a linked board once its tab arrives, else keeps the shown tab, else the last tab picked, the first with open questions, or the first. */
+function pickTab(tabs) {
+  const shown = (id) => id && tabs.some((t) => t.id === id);
+  if (shown(wanted)) {
+    [selected, wanted] = [wanted, null];
+    localStorage.setItem(TAB_KEY, selected);
+  }
+  if (shown(selected)) return;
+  const remembered = localStorage.getItem(TAB_KEY);
+  selected = (shown(remembered) ? remembered : (tabs.find((t) => t.open) ?? tabs[0])?.id) ?? null;
+}
+
+function tabButton(t) {
+  const on = t.id === selected;
+  const count = t.open ? `<span class="tab-count" title="${t.open} waiting on you">${t.open}</span>` : "";
+  return `<div class="tab ${on ? "is-selected" : ""}">
+    <button class="tab-pick" role="tab" aria-selected="${on}" data-tab="${esc(t.id)}" title="${esc(t.file)}"><span class="tab-name">${esc(t.name)}</span>${count}</button>
+    <button class="tab-close" data-dismiss="${esc(t.id)}" title="Remove from the page" aria-label="Remove ${esc(t.name)} from the page">×</button></div>`;
+}
+
+function selectTab(id) {
+  if (!id || id === selected) return;
+  if (!view?.tabs.some((t) => t.id === id && !t.ended)) return void (wanted = id);
+  localStorage.setItem(TAB_KEY, id);
+  history.replaceState(null, "", `#board-${id}`);
+  render(id);
+  window.scrollTo(0, 0);
+}
+
+tabBar.addEventListener("click", async (e) => {
+  const dismiss = e.target.closest("[data-dismiss]")?.dataset.dismiss;
+  if (dismiss) return void (await post("/api/dismiss", { board: dismiss }));
+  selectTab(e.target.closest("[data-tab]")?.dataset.tab);
+});
+addEventListener("hashchange", () => selectTab(hashBoard()));
 
 function autosize(t) {
   t.style.height = "auto";
@@ -490,7 +536,7 @@ function autosize(t) {
 function findSeg(key) {
   const [boardId, blockId] = key.split("/");
   for (const bd of view.tabs)
-      if (bd.id === boardId) return { bd, seg: bd.segments.find((x) => x.kind === "block" && x.block.id === blockId) };
+    if (bd.id === boardId) return { bd, seg: bd.segments.find((x) => x.kind === "block" && x.block.id === blockId) };
   return {};
 }
 
@@ -539,7 +585,6 @@ root.addEventListener("click", async (e) => {
   }
   if (action === "edit") draft(key).editing = true;
   if (action === "cancel-edit") draft(key).editing = false;
-  if (action === "dismiss") await post("/api/dismiss", { board: el.dataset.board });
   render();
 });
 
