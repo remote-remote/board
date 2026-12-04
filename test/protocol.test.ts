@@ -163,4 +163,15 @@ describe("a diff", () => {
     writeFileSync(join(dir, "board.md"), `${fence}diff repo=${tmpdir()}/board-no-repo-${process.pid}\n${fence}\n`);
     expect(diffText(buildView())).toMatch(/^not a git repository: .*\(set repo: on the block\)$/);
   });
+
+  it("names a missing repository for two identical paths, which git alone would compare as files", () => {
+    const outside = mkdtempSync(join(tmpdir(), "board-no-repo-"));
+    for (const name of ["a.txt", "b.txt"]) writeFileSync(join(outside, name), "same\n");
+    writeFileSync(join(dir, "board.md"), `${fence}diff repo=${outside} paths="a.txt b.txt"\n${fence}\n`);
+    expect(diffText(buildView())).toMatch(/^not a git repository: /);
+  });
+
+  it("shows an unchanged working tree as an empty diff", () => {
+    expect(diffText(buildView())).toBe("");
+  });
 });

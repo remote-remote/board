@@ -129,16 +129,25 @@ function resolveDiff(p: PointerSpec, repo: string): Resolved {
   const args = ["diff", "--no-color", "--no-ext-diff"];
   if (p.range) args.push(p.range);
   args.push("--", ...(p.paths ?? []));
-  let out: string;
-  try {
-    out = git(...args);
-  } catch (e) {
-    // Only a failed diff pays for the second process that tells a missing repository from a bad range.
+  const noRepo = (): Resolved | undefined => {
     try {
       git("rev-parse", "--show-toplevel");
     } catch {
       return { ok: false, error: `not a git repository: ${repo} (set repo: on the block)` };
     }
+  };
+  let out: string;
+  try {
+    out = git(...args);
+    // Outside a repository, git compares exactly two paths as plain files, and succeeds when they are the same.
+    if (out === "" && !p.range && p.paths?.length === 2) {
+      const missing = noRepo();
+      if (missing) return missing;
+    }
+  } catch (e) {
+    // Only a failed diff pays for the second process that tells a missing repository from a bad range.
+    const missing = noRepo();
+    if (missing) return missing;
     const stderr = (e as { stderr?: string }).stderr?.trim().split("\n")[0];
     return { ok: false, error: `git diff ${p.range ?? ""} failed: ${stderr ?? (e as Error).message}` };
   }
