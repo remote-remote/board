@@ -1,7 +1,7 @@
 // The `timeline` and `cards` blocks, which show a directory of work items. The server's half is src/blocks/work.ts.
 // Board only reads the directory today. Controls that change an item belong here, with their actions.
 /** @import { Renderer, TimelineItem } from "../types.d.ts" */
-import { esc, replies } from "../markup.js";
+import { esc, foldEarlier, replies } from "../markup.js";
 import { liveTabNamed, ui } from "../state.js";
 
 // A timeline shows the latest closed items; older ones fold behind a toggle so the rail stays short.
@@ -47,13 +47,7 @@ export const timeline = (seg, at) => {
   if (!t?.ok) return `<figure class="block timeline">${head}<div class="ptr-err">Cannot show the timeline: ${esc(t?.error ?? "not read")}</div>${replies(b)}</figure>`;
   const closed = t.items.filter((it) => it.state === "done" || it.state === "cancelled").length;
   const fold = Math.max(0, closed - TIMELINE_RECENT);
-  const ek = `${key}/earlier`;
-  const earlier = fold
-    ? `<details class="tl-earlier" data-details="${esc(ek)}" ${ui.openDetails.has(ek) ? "open" : ""}><summary><span class="tl-dot"></span><span class="tl-shut">${fold} earlier</span><span class="tl-open">Hide ${fold} earlier</span></summary>${t.items
-        .slice(0, fold)
-        .map((it) => timelineRow(key, it))
-        .join("")}</details>`
-    : "";
+  const earlier = fold ? foldEarlier(`${key}/earlier`, t.items.slice(0, fold).map((it) => timelineRow(key, it)), "tl-earlier", `<span class="tl-dot"></span>`) : "";
   const rows = t.items.slice(fold).map((it) => timelineRow(key, it)).join("");
   const body = t.items.length ? `<div class="tl-rail">${earlier}${rows}</div>` : `<p class="muted">No items yet.</p>`;
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;

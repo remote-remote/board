@@ -80,6 +80,9 @@ button { font: inherit; color: inherit; }
 .board-aside .row-a { flex-basis: 100%; max-width: none; padding-left: 26px; white-space: normal; }
 .board-aside .row-when { flex-basis: 100%; padding-left: 26px; font-size: 11px; }
 .board-aside .row-body { padding-left: var(--space-2); }
+.aside-earlier > summary { padding: var(--space-2); color: var(--ink-muted); font-size: 13px; line-height: 20px; cursor: pointer; list-style: none; border-radius: var(--radius-lg); }
+.aside-earlier > summary::-webkit-details-marker { display: none; }
+.aside-earlier > summary:hover { background: var(--surface-2); }
 @media (max-width: 1000px) {
   .has-aside .board-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 35%); }
   .board-aside { padding-left: 0; border-left: 0; border-top: 1px solid var(--border); }
@@ -239,6 +242,9 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .mockup-frame iframe { display: block; width: 100%; border: 0; background: transparent; }
 .diagram .ptr-err pre { margin: var(--space-2) 0 0; font-size: 12px; line-height: 18px; white-space: pre-wrap; }
 
+/* A fold of older rows: its label says what a click would do. */
+.fold:not([open]) > summary .fold-open, .fold[open] > summary .fold-shut { display: none; }
+
 /* Timeline: closed work, then review, then active, then the queue. A closed item's colour is in its dot alone, so finished work never looks live. */
 .timeline figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
 .tl-rail { position: relative; padding-left: 28px; }
@@ -267,7 +273,6 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .tl-held .tl-when { color: var(--warning); }
 .tl-held .tl-extra { color: var(--ink); background: var(--warning-soft); padding: 1px 6px; border-radius: var(--radius-sm); }
 .tl-earlier > summary { color: var(--ink-muted); font-size: 13px; }
-.tl-earlier:not([open]) > summary .tl-open, .tl-earlier[open] > summary .tl-shut { display: none; }
 .tl-earlier > summary .tl-dot { width: 8px; height: 8px; left: -23px; top: 13px; border: 0; background: var(--border-strong); }
 .tl-when { display: inline-block; min-width: 92px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
 .tl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 11px; line-height: 16px; font-weight: 400; }
