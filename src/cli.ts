@@ -38,7 +38,8 @@ const HELP = `board: a decision board for agent sessions
   board wait [--timeout 30m]     block until new answers arrive, print them, exit
   board ack <id> [--outcome <text>]... | --all
                                  mark answers applied; each --outcome writes what the
-                                 answer before it settled into its block
+                                 answer before it settled into its block (a message
+                                 keeps none)
   board remove <file.md> <block-id>...
                                  delete blocks from a board file
   board headline <file.md> <text>
@@ -138,12 +139,14 @@ async function main(argv: string[]) {
       const byId = new Map(answers.map((a) => [a.id, a]));
       const unknown = ids.filter((id) => !byId.has(id));
       if (unknown.length) return fail(`not answers for this session: ${unknown.join(", ")}`);
-      const edits = editOutcomes([...outcomes].map(([id, text]) => ({ answer: byId.get(id)!, text })));
+      const [messages, blocks] = partition([...outcomes].map(([id, text]) => ({ answer: byId.get(id)!, text })), (e) => e.answer.type === "message");
+      const edits = editOutcomes(blocks);
       if (typeof edits === "string") return fail(edits);
       for (const [file, src] of edits) writeFileSync(file, src);
       const acked = readAcks();
       ack(ids.filter((id) => !acked.has(id)));
-      return console.log(`acked ${ids.length}${outcomes.size ? `, wrote ${outcomes.size} outcome(s)` : ""}`);
+      const wrote = blocks.length ? `, wrote ${blocks.length} outcome(s)` : "";
+      return console.log(`acked ${ids.length}${wrote}${messages.length ? "; a message keeps no outcome, so its --outcome was dropped" : ""}`);
     }
     case "status": {
       const session = values.all ? undefined : sessionFrom(values.session);
@@ -221,11 +224,12 @@ function pairOutcomes(tokens: ReturnType<typeof parseArgs>["tokens"] = []): Map<
   return out;
 }
 
+const partition = <T>(xs: T[], pick: (x: T) => boolean): [T[], T[]] => [xs.filter(pick), xs.filter((x) => !pick(x))];
+
 /** Applies every outcome in memory and returns each file's new text, or the first problem, so a bad id writes nothing. */
 function editOutcomes(edits: { answer: Answer; text: string }[]): Map<string, string> | string {
   const files = new Map<string, string>();
   for (const { answer: a, text } of edits) {
-    if (a.type === "message") return `${a.id} is a message, which has no block to write an outcome into; reply with a \`reply to=${a.id}\` block`;
     try {
       files.set(a.file, setOutcome(files.get(a.file) ?? readFileSync(a.file, "utf8"), a.block, text));
     } catch (e) {

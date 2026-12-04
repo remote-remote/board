@@ -180,7 +180,7 @@ replies:
 ```
 ````
 
-`to:` is the message id. The page shows the replies on that message's row and draws nothing in place. Then `board ack` the message as you would an answer.
+`to:` is the message id. The page shows the replies on that message's row and draws nothing in place. Then `board ack` the message as you would an answer, in the same call as your other acks. A message has no block, so `board ack` drops its `--outcome`: what you tell the user about a message goes in a `reply`.
 
 ## Headline
 
