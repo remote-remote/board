@@ -233,9 +233,10 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 }
 
 /* Mermaid diagrams */
-.diagram { margin: var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.diagram-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.diagram-head .copy { margin-left: auto; }
+/* A grid puts the copy button beside the caption while the caption stays the figure's first child, which names it. */
+.diagram { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: var(--space-2); margin: var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.diagram > .copy { grid-column: 2; }
+.diagram > :not(figcaption, .copy) { grid-column: 1 / -1; }
 .diagram figcaption { font-size: 13px; line-height: 18px; font-weight: 600; }
 .diagram-svg { overflow-x: auto; text-align: center; }
 .diagram-svg svg { max-width: 100%; height: auto; }

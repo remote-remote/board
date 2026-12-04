@@ -342,6 +342,10 @@ describe("the copy button", () => {
     expect(render()).toContain(`data-key="${key}" title="Copy without line numbers">Copy failed</button>`);
   });
 
+  it("keeps a diagram's caption as its figure's first child, so the figure takes its name", () => {
+    expect(render()).toMatch(/<figure class="block diagram"[^>]*>\s*<figcaption>Loop<\/figcaption><button class="btn ghost copy" data-action="copy"/);
+  });
+
   it("offers a copy on an approval's diff, and none on a listing with nothing in it", () => {
     const html = render();
     expect(between(html, `id="b-${id}/ship"`, "</section>")).toContain('data-action="copy"');

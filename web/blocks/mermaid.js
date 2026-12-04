@@ -26,7 +26,7 @@ export const mermaid = ({ block: b }, at) => {
       ? `<div class="diagram-svg">${hit.svg}</div>`
       : `<div class="ptr-err">Cannot draw this diagram.<pre>${esc(hit.error)}</pre></div><pre class="diagram-src">${esc(b.source)}</pre>`;
   return `<figure class="block diagram" ${hit ? "" : `data-diagram="${esc(b.source)}"`}>
-    <div class="diagram-head">${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${copyButton(at.key, b.source, "Copy the diagram's source")}</div>${body}${replies(b)}</figure>`;
+    ${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${copyButton(at.key, b.source, "Copy the diagram's source")}${body}${replies(b)}</figure>`;
 };
 
 function loadMermaid() {
