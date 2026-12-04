@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -8,7 +8,8 @@ import { join, resolve } from "node:path";
  *   boards.json             registry, written by `board ask` and by dismiss
  *   queue.json              picked but unsent answers, written by the server, or by `board dismiss` when no server runs
  *   answers/<session>.jsonl sent answers, appended only by the server
- *   cursors/<session>       how many answers `board wait` has delivered
+ *   cursors/<session>       how many answers `board wait` or the Stop hook has delivered
+ *   waits/<session>         the pid of the session's running `board wait`, written and removed by that wait
  *   acks.jsonl, ended.jsonl append-only, written by the CLI
  * Each file has one writer at a time, so no locking is needed.
  */
@@ -204,6 +205,24 @@ export function readCursor(session: string): number {
 export function writeCursor(session: string, n: number) {
   ensure(p("cursors"));
   writeFileSync(p("cursors", session), String(n));
+}
+
+export function setWaitPid(session: string, pid: number) {
+  ensure(p("waits"));
+  writeFileSync(p("waits", session), String(pid));
+}
+
+/** Removes the pid file only if it still names `pid`, so an older wait's exit leaves a newer wait's file alone. */
+export function clearWaitPid(session: string, pid: number) {
+  const f = p("waits", session);
+  if (existsSync(f) && readFileSync(f, "utf8") === String(pid)) rmSync(f, { force: true });
+}
+
+/** A killed wait leaves its file behind, so a pid that is not running counts as no wait. */
+export function liveWait(session: string): boolean {
+  const f = p("waits", session);
+  const pid = existsSync(f) ? Number(readFileSync(f, "utf8")) : 0;
+  return pid > 0 && pidAlive(pid);
 }
 
 export function readAcks(): Set<string> {
