@@ -14,13 +14,17 @@ import {
   endSession,
   home,
   listBoards,
+  liveWait,
   port,
   readAcks,
   readAnswers,
   readCursor,
+  readEnded,
   readQueue,
   registerBoard,
   sessionFrom,
+  clearWaitPid,
+  setWaitPid,
   writeCursor,
   type Answer,
 } from "./store.ts";
@@ -41,6 +45,7 @@ const HELP = `board: a decision board for agent sessions
                                  set what the board's session is doing now
   board status [--all]           list this session's boards and block states
   board end                      mark this session ended
+  board stop-hook                the plugin's Stop hook: reads the hook's JSON on stdin
   board dismiss <file.md>        remove a board from the page
   board serve                    run the server (ask starts it when needed)
 
@@ -96,21 +101,31 @@ async function main(argv: string[]) {
     case "wait": {
       const session = sessionFrom(values.session);
       const deadline = values.timeout ? Date.now() + duration(values.timeout) : Infinity;
-      for (;;) {
-        const answers = readAnswers(session);
-        const cursor = readCursor(session);
-        if (answers.length > cursor) {
-          printAnswers(answers.slice(cursor));
-          writeCursor(session, answers.length);
-          return;
+      setWaitPid(session, process.pid);
+      try {
+        for (;;) {
+          const answers = readAnswers(session);
+          const cursor = readCursor(session);
+          if (answers.length > cursor) {
+            console.log(formatAnswers(answers.slice(cursor)).join("\n"));
+            writeCursor(session, answers.length);
+            return;
+          }
+          if (Date.now() > deadline) {
+            console.log("no new answers");
+            process.exitCode = 2;
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 300));
         }
-        if (Date.now() > deadline) {
-          console.log("no new answers");
-          process.exitCode = 2;
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 300));
+      } finally {
+        clearWaitPid(session, process.pid);
       }
+    }
+    case "stop-hook": {
+      const reason = stopReason(await readStdin());
+      if (reason) console.log(JSON.stringify({ decision: "block", reason }));
+      return;
     }
     case "ack": {
       const session = sessionFrom(values.session);
@@ -220,13 +235,57 @@ function editOutcomes(edits: { answer: Answer; text: string }[]): Map<string, st
   return files;
 }
 
-function printAnswers(answers: Answer[]) {
+const WAIT_HINT = "Run `board wait` as a background command so the user's answers and messages reach you";
+
+/**
+ * Why a session's turn should not end yet, or undefined to let it end. A live `board wait` delivers answers itself, so
+ * the hook stays out of its way. Unread answers are delivered here and the cursor advanced, as `board wait` does; that
+ * cannot loop, because it fires again only on new answers. The reminder to start a wait is skipped when the stop already
+ * continues from a hook, so a session that ignores it can still stop.
+ */
+function stopReason(stdin: string): string | undefined {
+  let input: { session_id?: unknown; stop_hook_active?: unknown };
+  try {
+    input = JSON.parse(stdin);
+  } catch {
+    return undefined;
+  }
+  const session = input?.session_id;
+  if (typeof session !== "string" || !session) return undefined;
+  if (readEnded().has(session)) return undefined;
+  const boards = listBoards().filter((b) => b.session === session);
+  if (!boards.length || liveWait(session)) return undefined;
+  const answers = readAnswers(session);
+  const cursor = readCursor(session);
+  if (answers.length > cursor) {
+    const lines = formatAnswers(answers.slice(cursor));
+    writeCursor(session, answers.length);
+    return `The user answered on the board while no \`board wait\` was running:\n${lines.join("\n")}\nThen ${WAIT_HINT.replace(/^R/, "r")}.`;
+  }
+  if (input.stop_hook_active === true) return undefined;
+  const tabs = boards
+    .map((b) => {
+      const rel = relative(process.cwd(), b.file);
+      return rel && !rel.startsWith("..") ? rel : b.file;
+    })
+    .join(", ");
+  return `You have a board posted (${tabs}) but no \`board wait\` running. ${WAIT_HINT}. If you are done with the board, run \`board end\` instead.`;
+}
+
+async function readStdin(): Promise<string> {
+  let s = "";
+  for await (const chunk of process.stdin) s += chunk;
+  return s;
+}
+
+function formatAnswers(answers: Answer[]): string[] {
+  const out: string[] = [];
   const queue = readQueue();
   const boards = new Map(listBoards().map((b) => [b.id, b]));
   const acks = readAcks();
   for (const a of answers) {
     if (a.type === "message") {
-      console.log(`${a.id} ${basename(a.file)} message: ${a.value}`);
+      out.push(`${a.id} ${basename(a.file)} message: ${a.value}`);
       continue;
     }
     const entry = boards.get(a.board);
@@ -246,9 +305,10 @@ function printAnswers(answers: Answer[]) {
       }
     }
     const value = Array.isArray(a.value) ? `[${a.value.map(label).join(", ")}]` : a.value === "" ? "(no answer)" : label(a.value);
-    console.log(`${a.id} ${basename(a.file)}#${a.block} ${a.type}: ${value}${a.note ? ` (note: ${a.note})` : ""}${stale}`);
+    out.push(`${a.id} ${basename(a.file)}#${a.block} ${a.type}: ${value}${a.note ? ` (note: ${a.note})` : ""}${stale}`);
   }
-  console.log(`Apply them, then: board ack ${answers.map((a) => a.id).join(" ")}`);
+  out.push(`Apply them, then: board ack ${answers.map((a) => a.id).join(" ")}`);
+  return out;
 }
 
 type Ping = { board: true; pid: number; version?: string; root?: string };
