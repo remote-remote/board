@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["*.js", "blocks/*.js", "types.d.ts", "../test/page.test.js"]
+}

@@ -1,0 +1,211 @@
+// The page's renderers are pure: a view and the page's state in, HTML out. So this renders a real board, built by the
+// real parser and view builder, with no browser. What needs a DOM (frames, drawing diagrams, focus, drag) is checked
+// by hand in the real page, as AGENTS.md describes.
+/** @import { AnswerSegment, ViewTab } from "../web/types.d.ts" */
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { BLOCKS } from "../src/blocks/index.ts";
+import * as protocol from "../src/protocol.ts";
+import { ack, readAnswers, registerBoard, sendMessage, sendQueued, setQueued } from "../src/store.ts";
+import { buildView } from "../src/view.ts";
+import * as api from "../web/api.js";
+import { RENDERERS } from "../web/blocks/index.js";
+import { boardView } from "../web/board.js";
+import { draft, ui } from "../web/state.js";
+import { ordered, pickTab, tabButton } from "../web/tabs.js";
+
+const FIXTURE = join(import.meta.dirname, "fixture/board.md");
+/** @type {string} */
+let id;
+
+/** Builds the view as the server does and renders the fixture's tab. */
+function render() {
+  ui.view = buildView({ skipEnded: true });
+  ui.selected = id;
+  return boardView(tab());
+}
+
+const tab = () => /** @type {ViewTab} */ (ui.view?.tabs[0]);
+const segOf = (/** @type {string} */ block) => /** @type {AnswerSegment} */ (tab().segments.find((s) => s.kind === "block" && s.block.id === block));
+/** The part of the page from one marker up to the next. */
+const between = (/** @type {string} */ html, /** @type {string} */ from, /** @type {string} */ to) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from) + 1));
+
+beforeEach(() => {
+  process.env.BOARD_HOME = join(mkdtempSync(join(tmpdir(), "board-page-")), "state");
+  id = registerBoard(FIXTURE, "s1", import.meta.dirname).id;
+  ui.drafts.clear();
+  ui.openDetails.clear();
+  ui.closedDetails.clear();
+  ui.pickedViews = {};
+});
+
+describe("the two halves of a seam", () => {
+  it("has a renderer for every block type the server defines, and no other", () => {
+    expect(Object.keys(RENDERERS).sort()).toEqual(Object.keys(BLOCKS).sort());
+  });
+
+  it("uses the protocol's routes", () => {
+    const routes = /** @type {Record<string, string>} */ (protocol.ROUTES);
+    for (const [name, path] of Object.entries(api.ROUTES)) expect(path, name).toBe(routes[name]);
+  });
+
+  it("has every block type on the fixture board, so the checks below cover each", () => {
+    const types = new Set(tab().segments.flatMap((s) => (s.kind === "block" ? [s.block.type] : [])));
+    expect([...types].sort()).toEqual(Object.keys(BLOCKS).sort());
+    expect(tab().issues).toEqual([]);
+  });
+
+  beforeEach(render);
+});
+
+describe("a rendered board", () => {
+  it("draws every block type, with nothing left unfilled", () => {
+    const html = render();
+    for (const leak of ["undefined", "[object Object]", "NaN"]) expect(html, leak).not.toContain(leak);
+    for (const mark of [
+      'class="board-title">Fixture<',
+      'class="board-headline">Showing every block type<',
+      'class="prose"><h1>Fixture</h1>',
+      'class="block evidence"',
+      'data-action="pick" data-key="' + id + '/pick" data-value="a"',
+      'data-action="check" data-key="' + id + '/set" data-value="x" checked',
+      'data-action="queue-text" data-key="' + id + '/why"',
+      'placeholder="Say more"',
+      'data-action="approve" data-key="' + id + '/ship" data-value="yes"',
+      '<span class="ptr-kind">file</span> A note',
+      '<span class="ptr-kind">log</span> note.txt (last 2 lines)',
+      '<span class="ptr-kind">diff</span> diff HEAD -- package.json',
+      "<figcaption>Loop</figcaption>",
+      'data-diagram="flowchart LR',
+      "<figcaption>Inline mockup</figcaption>",
+      "<figcaption>Mockup from a file</figcaption>",
+      'class="block timeline"',
+      'class="block cards"',
+      'data-action="send-message"',
+    ])
+      expect(html, mark).toContain(mark);
+  });
+
+  it("lays the board out in its views, counts what waits in each, and shows the one the user picked", () => {
+    const first = render();
+    expect(first).toContain(`data-action="pick-view" data-key="${id}" data-value="Answers">Answers<span class="tab-count" title="4 waiting on you">4</span>`);
+    expect(first).toContain(`aria-selected="false" data-action="pick-view" data-key="${id}" data-value="Shown">Shown</button>`);
+    expect(first.match(/<section class="view" role="tabpanel" hidden>/g)).toHaveLength(1);
+    // The evidence block comes before the first marker, so it shows above the inner tabs.
+    expect(first.indexOf('class="block evidence"')).toBeLessThan(first.indexOf('<nav class="views"'));
+    ui.pickedViews[id] = "Shown";
+    expect(render()).toContain(`aria-selected="true" data-action="pick-view" data-key="${id}" data-value="Shown"`);
+  });
+
+  it("shows an approval's pointer with line numbers, and a timeline's rows in order", () => {
+    const html = render();
+    expect(between(html, `id="b-${id}/ship"`, "</section>")).toContain('<span class="ln">1</span>one</span><span class="row "><span class="ln">2</span>two</span>');
+    const rows = [...html.matchAll(/class="tl-row tl-(\w+) (tl-held)?"/g)].map((m) => m[1] + (m[2] ? " held" : ""));
+    expect(rows).toEqual(["done", "cancelled", "review", "active", "queued held"]);
+    expect(html).toContain('<a class="tl-pr" href="https://github.com/example/board/pull/7" target="_blank" rel="noopener noreferrer">#7</a>');
+    expect(html).toContain('<span class="tl-usage" title="1200 tokens, ~$1.25 at API prices read 2026-12-03">~$1.25</span>');
+    expect(html.match(/class="card card-/g)).toHaveLength(2);
+    expect(html).toContain("No live tab: the session is not running.");
+  });
+
+  it("escapes what a board and its files hold", () => {
+    draft(`${id}/why`).text = '</textarea><script>alert("x")</script>';
+    expect(render()).toContain("&lt;/textarea&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+  });
+});
+
+describe("an answer block's states", () => {
+  const queue = (/** @type {string} */ block, /** @type {string | string[]} */ value, /** @type {string} */ note = "") =>
+    setQueued({ board: id, block, value, note, hash: segOf(block).block.hash, queuedAt: "" });
+  const send = () => sendQueued([{ id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" }], new Map(tab().segments.flatMap((s) => (s.kind === "block" && s.block.id ? [[`${id}/${s.block.id}`, s.block.type]] : []))));
+
+  beforeEach(render);
+
+  it("marks the queued option, and offers to unqueue it", () => {
+    queue("pick", "b");
+    const html = render();
+    expect(html).toContain(`<section class="block answer st-queued" id="b-${id}/pick">`);
+    const block = between(html, `id="b-${id}/pick"`, "</section>");
+    expect(block).toContain('<span class="badge primary"><span class="dot"></span>Queued</span>');
+    expect(block).toContain(`class="opt is-selected" data-action="pick" data-key="${id}/pick" data-value="b"`);
+    expect(block).toContain('data-action="unqueue"');
+  });
+
+  it("starts a checklist with its recommended items, and enables its button only when the picks differ from the queue", () => {
+    expect(between(render(), `id="b-${id}/set"`, "</section>")).toContain(`data-action="queue-checks" data-key="${id}/set" >Queue 1 selected</button>`);
+    queue("set", ["x"]);
+    expect(between(render(), `id="b-${id}/set"`, "</section>")).toContain(`data-action="queue-checks" data-key="${id}/set" disabled>Update 1 selected</button>`);
+  });
+
+  it("names a question's button by what a click would do", () => {
+    expect(between(render(), `id="b-${id}/why"`, "</section>")).toContain(">Skip</button>");
+    draft(`${id}/why`).text = "Because.";
+    expect(between(render(), `id="b-${id}/why"`, "</section>")).toContain(">Queue answer</button>");
+  });
+
+  it("folds a sent answer into the sidebar, then to its outcome once applied, and opens it again to change", () => {
+    queue("pick", "a", "sure");
+    render();
+    send();
+    const sent = render();
+    expect(sent).toContain(`<details class="block answer answered-row st-sent" id="b-${id}/pick"`);
+    expect(sent.indexOf('<aside class="board-aside"')).toBeLessThan(sent.indexOf(`id="b-${id}/pick"`));
+    expect(sent).toContain('<span class="row-a" title="Option A">Option A</span>');
+    expect(sent).toContain('<div class="muted">Note: sure</div>');
+    expect(sent).toContain(`data-value="Answers">Answers<span class="tab-count" title="3 waiting on you">3</span>`);
+
+    ack(readAnswers("s1").map((a) => a.id));
+    expect(render()).toContain(`answered-row st-applied" id="b-${id}/pick"`);
+
+    draft(`${id}/pick`).editing = true;
+    const editing = render();
+    expect(editing).toContain(`<section class="block answer st-applied" id="b-${id}/pick"`);
+    expect(editing).toContain('data-action="cancel-edit"');
+  });
+
+  it("shows a sent message with its state, and keeps a draft in the box", () => {
+    sendMessage({ id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" }, "Add a rollback step");
+    draft(`${id}/:message`).message = "half typed";
+    const html = render();
+    expect(html).toContain('<h3>Your messages <span class="muted">1</span></h3>');
+    expect(html).toContain('class="row-q row-outcome message-q" title="Add a rollback step">Add a rollback step</span>');
+    expect(html).toContain(`data-focus="${id}/:message">half typed</textarea>`);
+    expect(html).toContain(`data-action="send-message" data-key="${id}/:message" >Send</button>`);
+  });
+});
+
+describe("the tab bar", () => {
+  /** @param {string} tabId @param {number} open */
+  const fake = (tabId, open) => /** @type {ViewTab} */ ({ ...tab(), id: tabId, name: tabId, open });
+
+  beforeEach(render);
+
+  it("opens the first tab with open questions, then keeps the tab that is shown", () => {
+    const tabs = [fake("a", 0), fake("b", 2), fake("c", 1)];
+    ui.selected = null;
+    pickTab(tabs);
+    expect(ui.selected).toBe("b");
+    pickTab([fake("c", 1), ...tabs]);
+    expect(ui.selected).toBe("b");
+    pickTab([fake("a", 0)]);
+    expect(ui.selected).toBe("a");
+  });
+
+  it("opens a linked board once its tab arrives", () => {
+    ui.selected = "a";
+    ui.wanted = "z";
+    pickTab([fake("a", 0)]);
+    expect([ui.selected, ui.wanted]).toEqual(["a", "z"]);
+    pickTab([fake("a", 0), fake("z", 0)]);
+    expect([ui.selected, ui.wanted]).toEqual(["z", null]);
+  });
+
+  it("keeps posted order for tabs the user has not dragged, and marks the shown tab", () => {
+    expect(ordered([fake("a", 0), fake("b", 0)]).map((t) => t.id)).toEqual(["a", "b"]);
+    ui.selected = "b";
+    expect(tabButton(fake("b", 3))).toContain('<div class="tab is-selected" draggable="true" data-id="b">');
+    expect(tabButton(fake("b", 3))).toContain('<span class="tab-count" title="3 waiting on you">3</span>');
+  });
+});

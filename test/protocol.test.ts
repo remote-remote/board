@@ -84,6 +84,9 @@ describe("static files", () => {
   it("serves the page from web/, and answers 404 for a path through a file", async () => {
     expect((await fetch(base + "/")).status).toBe(200);
     expect((await fetch(base + "/app.js")).status).toBe(200);
+    const nested = await fetch(base + "/blocks/index.js");
+    expect([nested.status, nested.headers.get("content-type")]).toEqual([200, "text/javascript"]);
+    expect((await fetch(base + "/blocks")).status).toBe(404);
     expect((await fetch(base + "/app.js/x")).status).toBe(404);
     expect((await fetch(base + "/missing.js")).status).toBe(404);
   });
