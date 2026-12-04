@@ -262,6 +262,7 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .tl-held .tl-when { color: var(--warning); }
 .tl-held .tl-extra { color: var(--ink); background: var(--warning-soft); padding: 1px 6px; border-radius: var(--radius-sm); }
 .tl-earlier > summary { color: var(--ink-muted); font-size: 13px; }
+.tl-earlier:not([open]) > summary .tl-open, .tl-earlier[open] > summary .tl-shut { display: none; }
 .tl-earlier > summary .tl-dot { width: 8px; height: 8px; left: -23px; top: 13px; border: 0; background: var(--border-strong); }
 .tl-when { display: inline-block; min-width: 92px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
 .tl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 11px; line-height: 16px; font-weight: 400; }

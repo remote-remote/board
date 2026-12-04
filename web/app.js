@@ -450,7 +450,7 @@ function timelineView(boardId, seg) {
   const fold = Math.max(0, closed - TIMELINE_RECENT);
   const ek = `${key}/earlier`;
   const earlier = fold
-    ? `<details class="tl-earlier" data-details="${esc(ek)}" ${openDetails.has(ek) ? "open" : ""}><summary><span class="tl-dot"></span>${fold} earlier</summary>${t.items
+    ? `<details class="tl-earlier" data-details="${esc(ek)}" ${openDetails.has(ek) ? "open" : ""}><summary><span class="tl-dot"></span><span class="tl-shut">${fold} earlier</span><span class="tl-open">Hide ${fold} earlier</span></summary>${t.items
         .slice(0, fold)
         .map((it) => timelineRow(key, it))
         .join("")}</details>`
