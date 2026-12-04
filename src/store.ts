@@ -93,12 +93,6 @@ export function boardId(file: string): string {
   return createHash("sha256").update(resolve(file)).digest("hex").slice(0, 10);
 }
 
-export function sessionFrom(flag?: string): string {
-  const s = flag ?? process.env.BOARD_SESSION ?? process.env.CLAUDE_CODE_SESSION_ID;
-  if (!s) throw new Error("no session id: pass --session <id> or set BOARD_SESSION");
-  return s;
-}
-
 export function listBoards(): BoardEntry[] {
   return readJson<BoardEntry[]>(p("boards.json"), []);
 }

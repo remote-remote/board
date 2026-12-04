@@ -1,14 +1,16 @@
-import { FRONTMATTER, isAnswerType, parseBoard, scan, type RawBlock } from "./blocks.ts";
+import { isAnswerType } from "../blocks/index.ts";
+import { FRONTMATTER, parseBoard, scanBoard } from "./parse.ts";
+import { ATTR, type RawBlock } from "./scan.ts";
 
 /**
  * Edits to a board file that leave every other byte as it was. Lines keep their own terminators, so a file with CRLF
- * or mixed endings round-trips. Line numbers match `scan`, which splits the same way.
+ * or mixed endings round-trips. Line numbers match `scanBoard`, which splits the same way.
  */
 const splitLines = (src: string) => src.split(/(?<=\n)/);
 const isBlank = (line: string | undefined) => line !== undefined && line.trim() === "";
 
 function findBlock(src: string, id: string): RawBlock {
-  const found = scan(src).flatMap((s) => (s.kind === "block" && s.raw.attrs.id === id ? [s.raw] : []));
+  const found = scanBoard(src).flatMap((s) => (s.kind === "block" && s.raw.attrs.id === id ? [s.raw] : []));
   if (!found.length) throw new Error(`no block \`${id}\` in the file`);
   if (found.length > 1) throw new Error(`block id \`${id}\` is used more than once; fix the file first`);
   if (!found[0].closed) throw new Error(`block \`${id}\` is never closed; fix the file first`);
@@ -85,8 +87,7 @@ function issuesFor(src: string, id: string): number {
 
 /** Removes one `key=value` attribute from a fence line, matching attributes the way `parseAttrs` does. */
 function dropAttr(fenceLine: string, key: string): string {
-  const re = /([A-Za-z][\w-]*)=("([^"]*)"|\S+)|(\S+)/g;
-  for (const m of fenceLine.matchAll(re)) {
+  for (const m of fenceLine.matchAll(ATTR)) {
     if (m[1] !== key) continue;
     let start = m.index;
     while (start > 0 && (fenceLine[start - 1] === " " || fenceLine[start - 1] === "\t")) start--;

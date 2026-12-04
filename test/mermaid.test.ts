@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkBoard } from "../src/check.ts";
-import { mermaidError } from "../src/mermaid.ts";
+import { checkBoard } from "../src/format/check.ts";
+import { mermaidError } from "../src/blocks/mermaid.ts";
 
 const fence = "```";
 const check = async (src: string) => (await checkBoard(src, join("/tmp", "board.md"))).issues.map((i) => `${i.line}: ${i.message}`);

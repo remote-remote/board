@@ -1,5 +1,5 @@
 import { Marked, type Token } from "marked";
-import type { Issue } from "./blocks.ts";
+import type { Issue } from "./fields.ts";
 
 const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
