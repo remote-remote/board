@@ -84,14 +84,24 @@ describe("board ack --outcome", () => {
     expect(readAcks().size).toBe(0);
   });
 
-  it("refuses an outcome with no id before it, two outcomes for one id, --all, and a message", () => {
-    const { entry, ids } = answered();
+  it("refuses an outcome with no id before it, two outcomes for one id, and --all", () => {
+    const { ids } = answered();
     expect(board("ack", "--outcome", "x", ids.q1).out).toMatch(/follow the id/);
     expect(board("ack", ids.q1, "--outcome", "x", "--outcome", "y").out).toMatch(/follow the id/);
     expect(board("ack", "--all", "--outcome", "x").out).toMatch(/--all/);
-    const m = sendMessage(entry, "hello");
-    expect(board("ack", m.id, "--outcome", "x").out).toMatch(/message/);
     expect(readAcks().size).toBe(0);
+  });
+
+  it("acks a message given an outcome, writes the answers' outcomes, and keeps none for the message", () => {
+    const { file, entry, ids } = answered();
+    const m = sendMessage(entry, "hello");
+    const before = readFileSync(file, "utf8");
+    const r = board("ack", ids.q1, "--outcome", "Settled one", m.id, "--outcome", "Added a step");
+    expect(r).toMatchObject({ status: 0 });
+    expect(r.out).toMatch(/acked 2, wrote 1 outcome\(s\); a message keeps no outcome/);
+    expect(readFileSync(file, "utf8")).toBe(before.replace("question: One?\n", "question: One?\noutcome: Settled one\n"));
+    expect(readAcks()).toEqual(new Set([ids.q1, m.id]));
+    expect(buildView().tabs[0].messages[0]).toMatchObject({ acked: true });
   });
 });
 
