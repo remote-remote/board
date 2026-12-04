@@ -67,8 +67,8 @@ export function serveStatic(req: IncomingMessage, res: ServerResponse, pathname:
     return cached(req, res, TYPES[extname(name)], content, etag);
   }
   // `web/` is read on every request, so an edit to the page needs no restart to be served.
-  const path = pathname === "/" ? "index.html" : pathname.slice(1);
-  if (!WEB_PATH.test(path)) return false;
+  const path = webFile(pathname);
+  if (!path) return false;
   let content: Buffer;
   try {
     content = readFileSync(join(WEB, path));
@@ -80,8 +80,11 @@ export function serveStatic(req: IncomingMessage, res: ServerResponse, pathname:
   return cached(req, res, TYPES[extname(path)] ?? "application/octet-stream", content, etag(content));
 }
 
-/** A file in `web/` or in a directory under it. No segment starts with a dot, so a name cannot climb out or reach a dotfile. */
-const WEB_PATH = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/;
+/** The path under `web/` a request names, or undefined. No segment starts with a dot, so a name cannot climb out or reach a dotfile. */
+export function webFile(pathname: string): string | undefined {
+  const path = pathname === "/" ? "index.html" : pathname.slice(1);
+  return /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(path) ? path : undefined;
+}
 
 /** `no-cache` makes the browser revalidate every load, so a changed file reaches the next page load; on loopback a 304 costs nothing. */
 function cached(req: IncomingMessage, res: ServerResponse, type: string, content: Buffer, tag: string, extra: Record<string, string> = {}): true {

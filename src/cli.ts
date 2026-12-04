@@ -25,7 +25,7 @@ State: BOARD_HOME, default \${XDG_STATE_HOME:-~/.local/state}/board. Port: BOARD
 
 /**
  * Each command's module, loaded only when the command runs, so the Stop hook and `board wait` start without the
- * server, the markdown renderer, or the checker. Agents and the Stop hook depend on every name, flag, and output line
+ * server or the checker. Agents and the Stop hook depend on every name, flag, and output line
  * here: `skills/board/SKILL.md` documents them, and `HELP` above lists them.
  */
 const COMMANDS: Record<string, () => Promise<Command>> = {

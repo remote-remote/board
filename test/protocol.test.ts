@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES, type View, type ViewSegment } from "../src/protocol.ts";
 import { serve } from "../src/server/index.ts";
+import { webFile } from "../src/server/static.ts";
 import { endSession, registerBoard } from "../src/store.ts";
 import { buildView } from "../src/view.ts";
 
@@ -76,6 +77,22 @@ describe("routes", () => {
     expect((await post(ROUTES.message, { board: "nope", text: "hi" })).status).toBe(400);
     endSession("s1");
     expect((await post(ROUTES.message, { board: entry.id, text: "hi" })).status).toBe(409);
+  });
+});
+
+describe("static files", () => {
+  it("serves the page from web/, and answers 404 for a path through a file", async () => {
+    expect((await fetch(base + "/")).status).toBe(200);
+    expect((await fetch(base + "/app.js")).status).toBe(200);
+    expect((await fetch(base + "/app.js/x")).status).toBe(404);
+    expect((await fetch(base + "/missing.js")).status).toBe(404);
+  });
+
+  it("names files in web/ and directories under it, and nothing with a segment that starts with a dot", () => {
+    expect(webFile("/")).toBe("index.html");
+    expect(webFile("/app.js")).toBe("app.js");
+    expect(webFile("/page/blocks/timeline.js")).toBe("page/blocks/timeline.js");
+    for (const path of ["/.env", "/a/.hidden", "/a/../b", "/..", "/a//b", "/a/", "/a b"]) expect(webFile(path)).toBeUndefined();
   });
 });
 
