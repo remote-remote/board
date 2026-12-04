@@ -3,10 +3,11 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { checkFile } from "../src/check.ts";
-import { buildView, tabTaken, type ViewSegment } from "../src/model.ts";
+import { checkFile } from "../src/format/check.ts";
+import type { ViewSegment } from "../src/protocol.ts";
+import { buildView, tabTaken } from "../src/view.ts";
 import type { AddressInfo } from "node:net";
-import { serve } from "../src/server.ts";
+import { serve } from "../src/server/index.ts";
 import { codeVersion } from "../src/version.ts";
 import { ack, boardId, dismissBoard, readAnswers, readQueue, registerBoard, sendQueued, setQueued, listBoards, endSession } from "../src/store.ts";
 

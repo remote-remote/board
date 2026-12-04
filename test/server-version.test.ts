@@ -173,6 +173,15 @@ describe("codeVersion", () => {
     const third = codeVersion(root);
     expect(third).not.toBe(second);
     writeFileSync(join(root, "node_modules/.pnpm/lock.yaml"), "mermaid: 13");
-    expect(codeVersion(root)).not.toBe(third);
+    const fourth = codeVersion(root);
+    expect(fourth).not.toBe(third);
+    // Modules live in directories under src/ and web/, so a change there counts too.
+    mkdirSync(join(root, "src/blocks"));
+    writeFileSync(join(root, "src/blocks/a.ts"), "nested");
+    const fifth = codeVersion(root);
+    expect(fifth).not.toBe(fourth);
+    mkdirSync(join(root, "web/blocks"));
+    writeFileSync(join(root, "web/blocks/a.js"), "nested");
+    expect(codeVersion(root)).not.toBe(fifth);
   });
 });

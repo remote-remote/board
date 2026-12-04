@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { ANSWER_FIELDS, BLOCK_FIELDS, COMMON_FIELDS, parseBoard, scan } from "../src/blocks.ts";
+import { BLOCKS } from "../src/blocks/index.ts";
+import { ANSWER_FIELDS, COMMON_FIELDS, parseBoard, scanBoard as scan } from "../src/format/parse.ts";
 
 const fence = "```";
 
@@ -229,9 +230,9 @@ describe("field table", () => {
     const skill = readFileSync(new URL("../skills/board/SKILL.md", import.meta.url), "utf8");
     const entries = new Map<string, string>();
     for (const m of skill.matchAll(/^### `(\w+)`\n([\s\S]*?)(?=^#|$(?![\s\S]))/gm)) entries.set(m[1], m[2]);
-    expect([...entries.keys()].sort()).toEqual(Object.keys(BLOCK_FIELDS).sort());
+    expect([...entries.keys()].sort()).toEqual(Object.keys(BLOCKS).sort());
     const documented = (text: string, field: string) => text.includes(`${field}:`) || text.includes(`${field}=`);
-    for (const [type, spec] of Object.entries(BLOCK_FIELDS)) {
+    for (const [type, spec] of Object.entries(BLOCKS)) {
       const text = entries.get(type) ?? "";
       for (const field of Object.keys(spec.fields)) expect(documented(text, field), `${type}.${field}`).toBe(true);
     }

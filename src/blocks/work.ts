@@ -1,5 +1,47 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { requiredText, text } from "../format/fields.ts";
+import type { BlockDef } from "./def.ts";
+
+/**
+ * The blocks that show a directory of work items, which is how board reads the mailroom's `state/work`.
+ * Board only reads the directory. A change to an item goes through the directory's owner, never a write from here.
+ */
+
+/** A rail of closed work, then what is in review, what is active, and the queue. */
+export interface Timeline {
+  type: "timeline";
+  title?: string;
+  path: string;
+}
+
+/** The active and review items of a timeline directory, as cards with their task tab's headline. */
+export interface Cards {
+  type: "cards";
+  title?: string;
+  path: string;
+}
+
+const fields = { path: requiredText, title: text };
+
+export const timeline: BlockDef<Timeline> = {
+  fields,
+  build: ({ text }) => ({ title: text("title"), path: text("path")! }),
+  load(block, { baseDir }) {
+    const timeline = readTimeline(block.path, baseDir);
+    return { data: { timeline }, error: timeline.ok ? undefined : timeline.error };
+  },
+};
+
+export const cards: BlockDef<Cards> = {
+  fields,
+  build: ({ text }) => ({ title: text("title"), path: text("path")! }),
+  load(block, { baseDir }) {
+    const all = readTimeline(block.path, baseDir);
+    if (!all.ok) return { data: { timeline: all }, error: all.error };
+    return { data: { timeline: { ok: true, items: all.items.filter((it) => it.state === "review" || it.state === "active") } } };
+  },
+};
 
 /**
  * A timeline directory holds one subdirectory per state, and one markdown file per item:
@@ -7,7 +49,7 @@ import { join, resolve } from "node:path";
  *   done/<id>.md  cancelled/<id>.md  review/<id>.md  active/<id>.md  queued/<NNN>-<id>.md
  *
  * A file is `# <title>`, `- key: value` header lines, then a free-form note. The number on a
- * queued file sets its place in the queue. Board only reads the directory.
+ * queued file sets its place in the queue.
  */
 export const TIMELINE_STATES = ["done", "cancelled", "review", "active", "queued"] as const;
 export type TimelineState = (typeof TIMELINE_STATES)[number];

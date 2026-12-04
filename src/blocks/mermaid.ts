@@ -1,4 +1,29 @@
 import type { Mermaid } from "mermaid";
+import { text } from "../format/fields.ts";
+import type { BlockDef } from "./def.ts";
+
+/** A diagram: Mermaid source the page draws with the Mermaid browser build. */
+export interface MermaidBlock {
+  type: "mermaid";
+  title?: string;
+  source: string;
+  /** 1-based line of the source's first line. */
+  sourceLine: number;
+}
+
+export const mermaid: BlockDef<MermaidBlock> = {
+  raw: true,
+  fields: { title: text },
+  build({ fields, body, bodyLine, at }) {
+    if (!body) at("`mermaid` needs diagram source between the fences");
+    return { title: fields.title as string | undefined, source: body, sourceLine: bodyLine };
+  },
+  // Loading Mermaid costs about 100 ms, so only `board ask` parses the diagram, and only when a board has one.
+  async check(block) {
+    const err = await mermaidError(block.source, block.sourceLine);
+    return err ? [{ line: err.line, block: block.id, message: `Mermaid: ${err.message}` }] : [];
+  },
+};
 
 let loaded: Promise<Mermaid> | undefined;
 

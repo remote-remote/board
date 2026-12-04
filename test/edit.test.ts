@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseBoard } from "../src/blocks.ts";
-import { removeBlocks, setHeadline, setOutcome } from "../src/edit.ts";
+import { parseBoard } from "../src/format/parse.ts";
+import { removeBlocks, setHeadline, setOutcome } from "../src/format/edit.ts";
 
 const fence = "```";
 const decision = (id: string, extra: string[] = []) => [`${fence}decision id=${id}`, "question: Q?", "options:", "  - a: A", "  - b: B", ...extra, fence];

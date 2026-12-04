@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { parseBoard } from "../src/blocks.ts";
-import { checkBoard } from "../src/check.ts";
-import { buildView } from "../src/model.ts";
+import { parseBoard } from "../src/format/parse.ts";
+import { checkBoard } from "../src/format/check.ts";
+import { buildView } from "../src/view.ts";
 import { registerBoard } from "../src/store.ts";
-import { parseItem, readTimeline } from "../src/timeline.ts";
+import { parseItem, readTimeline } from "../src/blocks/work.ts";
 
 const fence = "```";
 let dir: string;

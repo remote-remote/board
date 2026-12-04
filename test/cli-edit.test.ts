@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildView, type ViewSegment } from "../src/model.ts";
+import type { ViewSegment } from "../src/protocol.ts";
+import { buildView } from "../src/view.ts";
 import { readAcks, readAnswers, registerBoard, sendMessage, sendQueued, setQueued } from "../src/store.ts";
 
 const fence = "```";

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkBoard } from "../src/check.ts";
-import { renderProse } from "../src/prose.ts";
+import { checkBoard } from "../src/format/check.ts";
+import { renderProse } from "../src/format/prose.ts";
 
 const fence = "```";
 const check = async (src: string) => (await checkBoard(src, join("/tmp", "board.md"))).issues.map((i) => `${i.line}: ${i.message}`);
