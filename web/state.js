@@ -34,6 +34,8 @@ export const ui = {
   pickedViews: JSON.parse(storage.getItem(KEYS.views) ?? "{}"),
   /** @type {string} */
   theme: "light",
+  /** The copy button that copied last, while it still says so. @type {{ key: string, ok: boolean } | null} */
+  copied: null,
 };
 
 /** @param {string} key */

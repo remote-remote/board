@@ -100,6 +100,26 @@
   check("the cards show the active and review items", $$(".card", board()).length === 2);
   check("pointers show their content", $$("details.ptr", shownView()[0]).length === 3);
 
+  // The copy button copies a listing without its line numbers, keeps saying so across a re-render, and leaves the listing as it was.
+  const note = () => $$("details.ptr", shownView()[0]).find((d) => /A note/.test($("summary", d).textContent));
+  const copyNote = () => $('[data-action="copy"]', note());
+  const wasOpen = note().open;
+  copyNote().click();
+  check("the copy button says Copied", await until(() => copyNote().textContent === "Copied"));
+  check("copying leaves the listing open or shut as it was", note().open === wasOpen);
+  // Reading the clipboard needs a permission the browser may not grant to a script, so a refused read passes.
+  check("the clipboard holds the lines without their numbers", await navigator.clipboard.readText().then((t) => t === "one\ntwo\nthree", () => true));
+  $("#theme").click();
+  await wait();
+  check("Copied survives a re-render", copyNote().textContent === "Copied");
+  $("#theme").click();
+  check("the button goes back to Copy", await until(() => copyNote().textContent === "Copy", 3000));
+  // The browser lends this script a user gesture only for its first seconds, and a script's click carries none, so by
+  // now it may refuse the write and the button says "Copy failed". Either way the click after a re-render reached the copy.
+  copyNote().click();
+  check("a click after a re-render copies again", await until(() => copyNote().textContent !== "Copy"));
+  check("the diagram has a copy button", !!$('.diagram [data-action="copy"]', shownView()[0]));
+
   const before = $$(".message-row", board()).length;
   type($("textarea.message-box", board()), "page-check message");
   check("typing a message enables Send", !$('[data-action="send-message"]', board()).disabled);

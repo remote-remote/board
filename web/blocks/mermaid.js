@@ -1,6 +1,7 @@
 // The `mermaid` block. Diagrams are drawn after each render. Every push rebuilds the page, so drawn SVGs are cached
 // by theme and source and put back synchronously, which keeps them from flickering.
 /** @import { Renderer } from "../types.d.ts" */
+import { copyButton } from "../copy.js";
 import { esc, replies } from "../markup.js";
 import { ui } from "../state.js";
 
@@ -17,7 +18,7 @@ let diagramSeq = 0;
 const diagramKey = (/** @type {string} */ source) => `${ui.theme}\n${source}`;
 
 /** @type {Renderer<"mermaid">} */
-export const mermaid = ({ block: b }) => {
+export const mermaid = ({ block: b }, at) => {
   const hit = drawn.get(diagramKey(b.source));
   const body = !hit
     ? `<div class="diagram-wait muted">Drawing diagram…</div>`
@@ -25,7 +26,7 @@ export const mermaid = ({ block: b }) => {
       ? `<div class="diagram-svg">${hit.svg}</div>`
       : `<div class="ptr-err">Cannot draw this diagram.<pre>${esc(hit.error)}</pre></div><pre class="diagram-src">${esc(b.source)}</pre>`;
   return `<figure class="block diagram" ${hit ? "" : `data-diagram="${esc(b.source)}"`}>
-    ${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${body}${replies(b)}</figure>`;
+    <div class="diagram-head">${b.title ? `<figcaption>${esc(b.title)}</figcaption>` : ""}${copyButton(at.key, b.source, "Copy the diagram's source")}</div>${body}${replies(b)}</figure>`;
 };
 
 function loadMermaid() {
