@@ -1,6 +1,6 @@
 # board
 
-A throwaway prototype of a decision board. Agent sessions post markdown boards with typed fenced blocks, a fixed renderer draws them at `http://127.0.0.1:4477`, the user answers, and `board wait` hands each answer back to the session that asked. The agent writes no HTML outside an `html` mockup block. `skills/board/SKILL.md` is everything an agent needs to know. The repo is also a Claude Code plugin and its own local marketplace: `bin/` goes on PATH and the skill loads.
+A throwaway prototype of a decision board. Agent sessions post markdown boards with typed fenced blocks, a fixed renderer draws them at `http://127.0.0.1:4477`, the user answers, and `board wait` hands each answer back to the session that asked. The agent writes no HTML outside an `html` mockup block. `skills/board/SKILL.md` is everything an agent needs to know. The repo is also a Claude Code plugin and its own local marketplace: `bin/` goes on PATH, the skill loads, and the Stop hook runs.
 
 ```sh
 pnpm install
