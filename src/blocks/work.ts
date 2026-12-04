@@ -1,11 +1,14 @@
+import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { requiredText, text } from "../format/fields.ts";
-import type { BlockDef } from "./def.ts";
+import { requiredText, text, toStringList, words, type At } from "../format/fields.ts";
+import type { WorkRequest } from "../protocol.ts";
+import type { BlockDef, LoadContext, Loaded } from "./def.ts";
 
 /**
  * The blocks that show a directory of work items, which is how board reads the mailroom's `state/work`.
- * Board only reads the directory. A change to an item goes through the directory's owner, never a write from here.
+ * Board never writes the directory. A block that names `actions=` lets the page change an item by running that
+ * program, the directory's owner, with one verb from `WORK_VERBS`: `runWork` below.
  */
 
 /** A rail of closed work, then what is in review, what is active, and the queue. */
@@ -13,6 +16,8 @@ export interface Timeline {
   type: "timeline";
   title?: string;
   path: string;
+  /** The program that changes an item, and any leading arguments, such as `../../../bin/task work`. The program resolves from the board file's directory. */
+  actions?: string[];
 }
 
 /** The active and review items of a timeline directory, as cards with their task tab's headline. */
@@ -20,28 +25,35 @@ export interface Cards {
   type: "cards";
   title?: string;
   path: string;
+  actions?: string[];
 }
 
-const fields = { path: requiredText, title: text };
+const fields = { path: requiredText, title: text, actions: words };
 
-export const timeline: BlockDef<Timeline> = {
-  fields,
-  build: ({ text }) => ({ title: text("title"), path: text("path")! }),
-  load(block, { baseDir }) {
-    const timeline = readTimeline(block.path, baseDir);
-    return { data: { timeline }, error: timeline.ok ? undefined : timeline.error };
-  },
+const build = ({ fields, text, at }: { fields: Record<string, string | string[]>; text: (k: string) => string | undefined; at: At }) => {
+  const actions = fields.actions === undefined ? undefined : toStringList(fields.actions, "actions", at, true);
+  if (actions?.length === 0) at("`actions` needs a program");
+  return { title: text("title"), path: text("path")!, actions: actions?.length ? actions : undefined };
 };
 
-export const cards: BlockDef<Cards> = {
-  fields,
-  build: ({ text }) => ({ title: text("title"), path: text("path")! }),
-  load(block, { baseDir }) {
-    const all = readTimeline(block.path, baseDir);
-    if (!all.ok) return { data: { timeline: all }, error: all.error };
-    return { data: { timeline: { ok: true, items: all.items.filter((it) => it.state === "review" || it.state === "active") } } };
-  },
-};
+/** The program `actions=` names must exist, so a board that cannot run it is refused at `board ask`, like a missing path. */
+function withActions<B extends Timeline | Cards>(block: B, baseDir: string, loaded: Loaded<B>): Loaded<B> {
+  if (loaded.error || !block.actions) return loaded;
+  const program = resolve(baseDir, block.actions[0]);
+  return existsSync(program) ? loaded : { ...loaded, error: `no such program for actions: ${program}` };
+}
+
+function loadItems<B extends Timeline | Cards>(block: B, { baseDir }: Pick<LoadContext, "baseDir">): Loaded<B> {
+  const all = readTimeline(block.path, baseDir);
+  if (!all.ok) return { data: { timeline: all }, error: all.error };
+  // Cards show the running work only.
+  const items = block.type === "cards" ? all.items.filter((it) => it.state === "review" || it.state === "active") : all.items;
+  return withActions(block, baseDir, { data: { timeline: { ok: true, items } } });
+}
+
+export const timeline: BlockDef<Timeline> = { fields, build, load: loadItems };
+
+export const cards: BlockDef<Cards> = { fields, build, load: loadItems };
 
 /**
  * A timeline directory holds one subdirectory per state, and one markdown file per item:
@@ -193,4 +205,77 @@ function usageOf(line: string | undefined): { usage?: Usage } {
   if (!line) return {};
   const cost = /~\$\d[\d,]*(?:\.\d+)?/.exec(line)?.[0];
   return { usage: { label: cost ?? line, partial: /;\s*partial\b/.test(line), line } };
+}
+
+/**
+ * What the page may ask the directory's owner to do, as `bin/task work` names its verbs. The server builds every
+ * argument itself from a `WorkRequest`, so the page cannot pass a flag or a path.
+ */
+export const WORK_VERBS = ["cancel", "move", "title", "note", "hold", "unhold", "owner", "requeue"] as const;
+export type WorkVerb = (typeof WORK_VERBS)[number];
+export const WORK_OWNERS = ["user", "agent", "retro"] as const;
+
+/** As `bin/task` checks it. An id also names a file, so nothing else may reach the program. */
+const ITEM_ID = /^[a-z0-9][a-z0-9-]*$/;
+
+/** A header line holds one line, so a hold reason, cancel reason, or title loses its line breaks. */
+const oneLine = (s = "") => s.replace(/\s*\n\s*/g, " ").trim();
+
+/** The arguments after the block's `actions=` for one request, or why the request is refused. */
+export function workArgs(r: Partial<WorkRequest>): { args: string[] } | { error: string } {
+  const { id } = r;
+  const verb = WORK_VERBS.find((v) => v === r.verb);
+  if (!verb) return { error: `unknown verb: ${r.verb}` };
+  if (typeof id !== "string" || !ITEM_ID.test(id)) return { error: `not a work item id: ${id}` };
+  const line = oneLine(r.text);
+  const needText = (args: string[], what: string) => (line ? { args } : { error: `${verb} needs ${what}` });
+  switch (verb) {
+    case "cancel":
+      return { args: ["cancel", id, ...(line ? [line] : [])] };
+    case "move": {
+      if (r.where === "top" || r.where === "bottom") return { args: ["move", id, `--${r.where}`] };
+      if (r.where !== "before" && r.where !== "after") return { error: `move needs where: top, bottom, before, or after` };
+      if (typeof r.other !== "string" || !ITEM_ID.test(r.other)) return { error: `not a work item id: ${r.other}` };
+      return { args: ["move", id, `--${r.where}`, r.other] };
+    }
+    case "title":
+      return needText(["title", id, line], "a title");
+    case "hold":
+      return needText(["hold", id, line], "a reason");
+    case "note": {
+      const note = r.text?.trim();
+      return note ? { args: ["note", id, note] } : { error: "note needs text" };
+    }
+    case "owner":
+      return WORK_OWNERS.includes(r.text as (typeof WORK_OWNERS)[number]) ? { args: ["owner", id, r.text!] } : { error: `owner must be ${WORK_OWNERS.join(", ")}` };
+    case "unhold":
+    case "requeue":
+      return { args: [verb, id] };
+  }
+}
+
+/** `bin/task` waits up to 5 s for the work lock, so this leaves it room to fail and say why. */
+const WORK_TIMEOUT_MS = 15_000;
+
+export type WorkResult = { ok: true } | { ok: false; status: number; error: string };
+
+/**
+ * Runs one request against a `timeline` or `cards` block: only on an item the block shows, and only through the
+ * program its `actions=` names, with no shell. A failed run answers with what the program printed.
+ */
+export async function runWork(block: Timeline | Cards, baseDir: string, r: Partial<WorkRequest>): Promise<WorkResult> {
+  if (!block.actions) return { ok: false, status: 400, error: "the block names no actions" };
+  const built = workArgs(r);
+  if ("error" in built) return { ok: false, status: 400, error: built.error };
+  const loaded = loadItems(block, { baseDir });
+  if (loaded.error) return { ok: false, status: 409, error: loaded.error };
+  const items = loaded.data?.timeline?.ok ? loaded.data.timeline.items : [];
+  if (!items.some((it) => it.id === r.id)) return { ok: false, status: 409, error: `the block does not show ${r.id}` };
+  const [program, ...lead] = block.actions as [string, ...string[]];
+  return new Promise((done) =>
+    execFile(resolve(baseDir, program), [...lead, ...built.args], { cwd: baseDir, timeout: WORK_TIMEOUT_MS }, (e, stdout, stderr) => {
+      if (!e) return done({ ok: true });
+      done({ ok: false, status: 422, error: String(stderr).trim() || String(stdout).trim() || e.message });
+    }),
+  );
 }

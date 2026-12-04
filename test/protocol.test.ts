@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,6 +37,23 @@ function question(name = "board.md", session = "s1") {
   return registerBoard(file, session, dir);
 }
 
+/**
+ * A board whose timeline runs a stub in place of `bin/task work`: it records each call's arguments, one per line,
+ * and fails, printing to stderr, when an argument is `boom`.
+ */
+function workBoard(session = "s1") {
+  for (const [state, name] of [["queued", "010-a.md"], ["queued", "020-b.md"], ["active", "c.md"]]) {
+    mkdirSync(join(dir, "work", state), { recursive: true });
+    writeFileSync(join(dir, "work", state, name), "# Item\n");
+  }
+  writeFileSync(join(dir, "task"), `#!/bin/sh\nprintf '%s\\n' "$@" "--" >> "${join(dir, "calls")}"\ncase " $* " in *" boom "*) echo "task: boom failed" >&2; exit 1;; esac\n`);
+  chmodSync(join(dir, "task"), 0o755);
+  const file = join(dir, "work.md");
+  writeFileSync(file, `# W\n\n${fence}timeline path=work actions="task work"\n${fence}\n`);
+  return { entry: registerBoard(file, session, dir), line: 3 };
+}
+const calls = () => readFileSync(join(dir, "calls"), "utf8").split("--\n").filter(Boolean).map((c) => c.trimEnd().split("\n"));
+
 /** Reads the event stream until it has `count` events, and returns each event's lines. */
 async function events(count: number): Promise<string[]> {
   const ac = new AbortController();
@@ -53,6 +70,7 @@ async function events(count: number): Promise<string[]> {
 describe("routes", () => {
   it("serves every route the protocol names, and nothing else under /api", async () => {
     const entry = question();
+    const work = workBoard("s2");
     const requests: Record<keyof typeof ROUTES, () => Promise<Response>> = {
       ping: () => fetch(base + ROUTES.ping),
       state: () => fetch(base + ROUTES.state),
@@ -61,6 +79,7 @@ describe("routes", () => {
       send: () => post(ROUTES.send, {}),
       message: () => post(ROUTES.message, { board: entry.id, text: "hello" }),
       dismiss: () => post(ROUTES.dismiss, { board: entry.id }),
+      work: () => post(ROUTES.work, { board: work.entry.id, line: work.line, verb: "unhold", id: "c" }),
     };
     for (const [name, request] of Object.entries(requests)) expect((await request()).status, name).toBe(200);
     expect((await fetch(base + "/api/nope")).status).toBe(404);
@@ -77,6 +96,63 @@ describe("routes", () => {
     expect((await post(ROUTES.message, { board: "nope", text: "hi" })).status).toBe(400);
     endSession("s1");
     expect((await post(ROUTES.message, { board: entry.id, text: "hi" })).status).toBe(409);
+  });
+});
+
+describe("the work route", () => {
+  const work = (body: object, headers: Record<string, string> = {}) => fetch(base + ROUTES.work, { method: "POST", body: JSON.stringify(body), headers });
+
+  it("runs the block's actions= program from the board's directory with the verb's arguments", async () => {
+    const { entry, line } = workBoard();
+    const at = { board: entry.id, line };
+    for (const body of [
+      { verb: "cancel", id: "a", text: "not needed\nany more" },
+      { verb: "move", id: "b", where: "before", other: "a" },
+      { verb: "hold", id: "c", text: "waiting" },
+      { verb: "note", id: "c", text: "two\n\nparagraphs" },
+      { verb: "owner", id: "c", text: "user" },
+    ])
+      expect((await work({ ...at, ...body })).status).toBe(200);
+    expect(calls()).toEqual([
+      ["work", "cancel", "a", "not needed any more"],
+      ["work", "move", "b", "--before", "a"],
+      ["work", "hold", "c", "waiting"],
+      ["work", "note", "c", "two", "", "paragraphs"],
+      ["work", "owner", "c", "user"],
+    ]);
+  });
+
+  it("answers a failed run with what the program printed", async () => {
+    const { entry, line } = workBoard();
+    const res = await work({ board: entry.id, line, verb: "title", id: "a", text: "boom" });
+    expect([res.status, await res.json()]).toEqual([422, { error: "task: boom failed" }]);
+  });
+
+  it("refuses another page's origin, and takes this page's or none", async () => {
+    const { entry, line } = workBoard();
+    const body = { board: entry.id, line, verb: "unhold", id: "c" };
+    expect((await work(body, { origin: "https://example.com" })).status).toBe(403);
+    expect((await work(body, { origin: "http://127.0.0.1.example.com" })).status).toBe(403);
+    expect((await work(body, { origin: base })).status).toBe(200);
+    expect((await work(body)).status).toBe(200);
+  });
+
+  it("refuses an item the block does not show, a line with no work block, a bad request, and a block with no actions=", async () => {
+    const { entry, line } = workBoard();
+    const res = await work({ board: entry.id, line, verb: "unhold", id: "zz" });
+    expect([res.status, await res.json()]).toEqual([409, { error: "the block does not show zz" }]);
+    expect((await work({ board: entry.id, line: 1, verb: "unhold", id: "c" })).status).toBe(409);
+    expect((await work({ board: entry.id, line, verb: "rm", id: "c" })).status).toBe(400);
+    expect((await work({ board: entry.id, line, verb: "unhold", id: "../c" })).status).toBe(400);
+    writeFileSync(entry.file, `# W\n\n${fence}timeline path=work\n${fence}\n`);
+    expect((await work({ board: entry.id, line, verb: "unhold", id: "c" })).status).toBe(400);
+    expect(() => calls()).toThrow();
+  });
+
+  it("refuses an ended tab", async () => {
+    const { entry, line } = workBoard();
+    endSession("s1");
+    expect((await work({ board: entry.id, line, verb: "unhold", id: "c" })).status).toBe(409);
   });
 });
 

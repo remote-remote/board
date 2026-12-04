@@ -1,6 +1,6 @@
 import type { Block } from "./blocks/index.ts";
 import type { Resolved } from "./blocks/pointers.ts";
-import type { TimelineResult } from "./blocks/work.ts";
+import type { TimelineResult, WorkVerb } from "./blocks/work.ts";
 import type { Issue } from "./format/fields.ts";
 import type { Answer, AnswerValue, Queued } from "./store.ts";
 
@@ -24,6 +24,8 @@ export const ROUTES = {
   message: "/api/message",
   /** POST `DismissRequest`: removes a board from the page. Answers `DismissResponse`. */
   dismiss: "/api/dismiss",
+  /** POST `WorkRequest`: runs one work verb through a `timeline` or `cards` block's `actions=`. Answers `WorkResponse`, or an `ErrorResponse` with what the program printed. Refused from any other page's origin. */
+  work: "/api/work",
 } as const;
 
 export interface Ping {
@@ -54,9 +56,24 @@ export interface DismissRequest {
   board: string;
 }
 
+/** One change to a work item, which the server turns into the arguments of the block's `actions=` program. */
+export interface WorkRequest {
+  board: string;
+  /** The `timeline` or `cards` block's line in its board file, as the view gives it. */
+  line: number;
+  verb: WorkVerb;
+  id: string;
+  /** The reason, title, note, or owner. */
+  text?: string;
+  /** Where `move` puts the item: relative to `other` for before and after. */
+  where?: "top" | "bottom" | "before" | "after";
+  other?: string;
+}
+
 export type SendResponse = { sent: number };
 export type MessageResponse = { id: string };
 export type DismissResponse = { ok: true; dismissed: boolean };
+export type WorkResponse = { ok: true };
 export type ErrorResponse = { error: string };
 
 export type BlockState = "open" | "queued" | "sent" | "applied" | "changed";

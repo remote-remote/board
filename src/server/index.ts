@@ -1,6 +1,23 @@
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { dirname } from "node:path";
 import { isAnswerType } from "../blocks/index.ts";
-import { ROUTES, type DismissRequest, type DismissResponse, type ErrorResponse, type MessageRequest, type MessageResponse, type Ping, type QueueRequest, type SendResponse, type View } from "../protocol.ts";
+import { runWork } from "../blocks/work.ts";
+import { parseBoard } from "../format/parse.ts";
+import {
+  ROUTES,
+  type DismissRequest,
+  type DismissResponse,
+  type ErrorResponse,
+  type MessageRequest,
+  type MessageResponse,
+  type Ping,
+  type QueueRequest,
+  type SendResponse,
+  type View,
+  type WorkRequest,
+  type WorkResponse,
+} from "../protocol.ts";
 import { tabEnded } from "../sessions.ts";
 import { dismissBoard, listBoards, queueKey, sendMessage, sendQueued, setQueued } from "../store.ts";
 import { codeVersion, ROOT } from "../version.ts";
@@ -12,7 +29,18 @@ const POLL_MS = 500;
 const DIFF_MAX_AGE_MS = 2000;
 
 type Reply = { status?: number; body: unknown };
-type Handler = (body: unknown) => Reply | Promise<Reply>;
+type Handler = (body: unknown, req: IncomingMessage) => Reply | Promise<Reply>;
+
+/**
+ * A browser sends `Origin` with every POST, and any page the user has open can POST to this port without a preflight.
+ * So a request that names an origin must name this server's own. The CLI sends none.
+ */
+function fromThisPage(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  const port = req.socket.localPort;
+  return origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
+}
 
 export function serve(port: number) {
   const version = codeVersion();
@@ -77,6 +105,19 @@ export function serve(port: number) {
       refresh();
       return { body: { sent: sent.length } satisfies SendResponse };
     },
+    [`POST ${ROUTES.work}`]: async (body, req) => {
+      if (!fromThisPage(req)) return error(403, "work items change only from the board page");
+      const b = body as Partial<WorkRequest>;
+      const entry = listBoards().find((e) => e.id === b.board);
+      if (!entry) return error(400, "no such board");
+      if (tabEnded(entry)) return error(409, "the board's session has ended");
+      const seg = parseBoard(readFileSync(entry.file, "utf8")).segments.find((s) => s.kind === "block" && s.block.line === b.line);
+      const block = seg?.kind === "block" && (seg.block.type === "timeline" || seg.block.type === "cards") ? seg.block : undefined;
+      if (!block) return error(409, "no timeline or cards block on that line; the board changed");
+      const result = await runWork(block, dirname(entry.file), b);
+      refresh();
+      return result.ok ? { body: { ok: true } satisfies WorkResponse } : error(result.status, result.error);
+    },
     [`POST ${ROUTES.dismiss}`]: (body) => {
       const dismissed = dismissBoard((body as DismissRequest).board);
       refresh();
@@ -103,7 +144,7 @@ export function serve(port: number) {
       }
       const handler = api[`${req.method} ${url.pathname}`];
       if (handler) {
-        const { status = 200, body } = await handler(req.method === "POST" ? await readBody(req) : undefined);
+        const { status = 200, body } = await handler(req.method === "POST" ? await readBody(req) : undefined, req);
         return json(res, status, body);
       }
       if (req.method === "GET" && serveStatic(req, res, url.pathname)) return;
