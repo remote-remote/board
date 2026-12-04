@@ -99,8 +99,10 @@ main > .empty { margin-top: 96px; }
 .board-head .counts { padding-top: 5px; }
 .board-headline { margin: 2px 0 4px; font-size: 14px; line-height: 20px; color: var(--ink); }
 /* A board's views: inner tabs, quieter than the tab bar above them. They stick to the top of
-   .board-scroll, over the panel's own surface, so a long view keeps them in reach. */
-.views { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border); }
+   .board-scroll, over the panel's own surface, so a long view keeps them in reach. The side
+   shadows paint that surface over .board-scroll's gutters too, so a block's shadow can't show
+   beside them, without widening their bottom border. */
+.views { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: calc(-1 * var(--space-2)) 0 0 var(--surface), var(--space-2) 0 0 var(--surface); }
 /* One row of view tabs is 34px tall: focus and scrollIntoView stop below it, with a gap. */
 .board-scroll:has(> .views) { scroll-padding-top: calc(34px + var(--space-4)); }
 .view-pick { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: -1px; padding: 6px var(--space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-muted); font: 500 13px/20px var(--font-sans); cursor: pointer; }
