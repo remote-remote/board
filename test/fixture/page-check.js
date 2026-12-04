@@ -106,6 +106,28 @@
   $("textarea.message-box", board()).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   check("Enter sends the message and clears the box", (await until(() => $$(".message-row", board()).length === before + 1)) && $("textarea.message-box", board()).value === "");
 
+  // Past five messages the sidebar folds the older ones, newest first, and the fold stays open across renders.
+  let newest = "page-check message";
+  for (let n = $$(".message-row", board()).length; n < 7; n++) {
+    newest = `page-check fold ${n}`;
+    type($("textarea.message-box", board()), newest);
+    $('[data-action="send-message"]', board()).click();
+    await until(() => $$(".message-row", board()).length === n + 1);
+  }
+  const fold = () => $(".aside-earlier", board());
+  check("older messages fold behind 'N earlier'", !!fold() && /^\d+ earlier$/.test($(".fold-shut", fold()).textContent) && getComputedStyle($(".fold-open", fold())).display === "none");
+  check("the newest message shows first", $(".message-row .message-q", board()).textContent === newest);
+  $("summary", fold()).click();
+  await wait();
+  check("an open fold reads 'Hide N earlier'", fold().open && getComputedStyle($(".fold-shut", fold())).display === "none" && /^Hide \d+ earlier$/.test($(".fold-open", fold()).textContent));
+  $("#theme").click();
+  await wait();
+  $("#theme").click();
+  await wait();
+  check("the fold stays open across re-renders", fold().open);
+  $("summary", fold()).click();
+  await wait();
+
   check("no block failed to draw", $$(".ptr-err", board()).length === 0);
   check("nothing unfilled reached the page", !/undefined|\[object Object\]|NaN/.test(board().textContent));
   return { failed, passed };

@@ -209,3 +209,72 @@ describe("the tab bar", () => {
     expect(tabButton(fake("b", 3))).toContain('<span class="tab-count" title="3 waiting on you">3</span>');
   });
 });
+
+describe("the sidebar's fold", () => {
+  /** The ids of the rows a part of the page shows, in order. */
+  const shown = (/** @type {string} */ html, /** @type {RegExp} */ re) => [...html.matchAll(re)].map((m) => m[1]);
+  const messageIds = /data-details="[^"]+\/:message\/(?!earlier")([^"]+)"/g;
+  const answeredIds = /id="b-[^"]+\/([^"]+)" data-details="[^"]+:answered"/g;
+
+  /** Seven sent messages, a minute apart, oldest first. */
+  function sendSeven() {
+    const entry = { id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" };
+    return Array.from({ length: 7 }, (_, i) => sendMessage(entry, `m${i + 1}`).id);
+  }
+
+  /** The fixture's tab with seven answered copies of its decision, answered a minute apart in an order unlike the file's. */
+  function answeredTab() {
+    render();
+    const base = segOf("pick");
+    const order = [3, 0, 6, 1, 5, 2, 4];
+    const segs = order.map((n) => /** @type {AnswerSegment} */ ({
+      ...base,
+      state: "sent",
+      block: { ...base.block, id: `a${n}` },
+      answer: { id: `x${n}`, board: id, block: `a${n}`, value: "a", note: "", hash: base.block.hash, sentAt: new Date(Date.UTC(2026, 11, 4, 9, n)).toISOString(), acked: false },
+    }));
+    return /** @type {ViewTab} */ ({ ...tab(), segments: segs });
+  }
+
+  beforeEach(render);
+
+  it("shows the newest five messages first, and folds the rest behind 'N earlier'", () => {
+    const ids = sendSeven();
+    const html = render();
+    expect(html).toContain('<h3>Your messages <span class="muted">7</span></h3>');
+    const fold = between(html, `data-details="${id}/:message/earlier"`, "</aside>");
+    expect(fold).toContain('<span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span>');
+    expect(shown(html, messageIds)).toEqual([...ids].reverse());
+    expect(shown(fold, messageIds)).toEqual([ids[1], ids[0]]);
+  });
+
+  it("keeps the fold open across renders once the user opens it", () => {
+    sendSeven();
+    expect(render()).toContain(`<details class="fold aside-earlier" data-details="${id}/:message/earlier" >`);
+    ui.openDetails.add(`${id}/:message/earlier`);
+    expect(render()).toContain(`<details class="fold aside-earlier" data-details="${id}/:message/earlier" open>`);
+  });
+
+  it("folds nothing while a list holds five or fewer", () => {
+    const entry = { id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" };
+    for (let i = 0; i < 5; i++) sendMessage(entry, `m${i}`);
+    expect(render()).not.toContain("earlier");
+  });
+
+  it("orders answered blocks newest first by when they were sent, and folds the oldest", () => {
+    const html = boardView(answeredTab());
+    expect(html).toContain('<h3>Answered <span class="muted">7</span></h3>');
+    expect(shown(html, answeredIds)).toEqual(["a6", "a5", "a4", "a3", "a2", "a1", "a0"]);
+    const fold = between(html, `data-details="${id}/:answered/earlier"`, "<h3>");
+    expect(fold).toContain('<span class="fold-shut">2 earlier</span>');
+    expect(shown(fold, answeredIds)).toEqual(["a1", "a0"]);
+  });
+
+  it("folds a timeline's earlier closed items with the same toggle", () => {
+    const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline"));
+    const done = seg.timeline.items.find((/** @type {any} */ it) => it.state === "done");
+    const items = [...Array.from({ length: 6 }, (_, i) => ({ ...done, id: `d${i}` })), ...seg.timeline.items.filter((/** @type {any} */ it) => it.state !== "done")];
+    const html = RENDERERS.timeline({ ...seg, timeline: { ok: true, items } }, { boardId: id, index: 0, key: "" });
+    expect(html).toContain(`<details class="fold tl-earlier" data-details="${id}/${seg.block.id ?? seg.block.path}/earlier" ><summary><span class="tl-dot"></span><span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span></summary>`);
+  });
+});
