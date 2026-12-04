@@ -9,6 +9,7 @@ import { parkFrames, placeFrames, initFrames } from "./blocks/html.js";
 import { blockActions, blockInputs } from "./blocks/index.js";
 import { drawDiagrams } from "./blocks/mermaid.js";
 import * as board from "./board.js";
+import * as copy from "./copy.js";
 import { draft, liveTabs, ui } from "./state.js";
 import { initTabs, ordered, pickTab, tabButton } from "./tabs.js";
 import { initTheme } from "./theme.js";
@@ -21,7 +22,7 @@ const summary = el("summary");
 const tabBar = el("tabs");
 
 /** Clicks on `data-action`, by action name. A block's actions live in its module under blocks/. @type {Record<string, Action>} */
-const ACTIONS = { ...blockActions, ...board.actions };
+const ACTIONS = { ...blockActions, ...board.actions, ...copy.actions };
 /** Typing in `data-field`, by field name. @type {Record<string, InputHandler>} */
 const INPUTS = { ...blockInputs, ...board.inputs };
 
@@ -130,6 +131,7 @@ document.addEventListener("keydown", async (e) => {
 });
 
 initFrames(render);
+copy.initCopy(render);
 initTabs(tabBar, render);
 initTheme(el("theme"), render);
 connect({

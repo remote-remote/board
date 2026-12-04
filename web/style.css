@@ -214,6 +214,7 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .ptr summary { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; background: var(--surface-2); font: 12px/18px var(--font-mono); }
 .ptr[open] summary { border-bottom: 1px solid var(--border); }
 .ptr summary .muted { margin-left: auto; }
+.btn.copy { height: 20px; padding: 0 6px; border-radius: var(--radius-sm); font-size: 12px; }
 .ptr-kind { padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-muted); font: 500 11px/18px var(--font-sans); letter-spacing: 0.02em; text-transform: uppercase; }
 .ptr pre { margin: 0; padding: var(--space-2) 0; font-size: 12px; line-height: 18px; overflow: auto; max-height: 520px; }
 .row { display: block; padding: 0 var(--space-3); white-space: pre; }
@@ -232,8 +233,11 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 }
 
 /* Mermaid diagrams */
-.diagram { margin: var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.diagram figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
+/* A grid puts the copy button beside the caption while the caption stays the figure's first child, which names it. */
+.diagram { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: var(--space-2); margin: var(--space-4) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.diagram > .copy { grid-column: 2; }
+.diagram > :not(figcaption, .copy) { grid-column: 1 / -1; }
+.diagram figcaption { font-size: 13px; line-height: 18px; font-weight: 600; }
 .diagram-svg { overflow-x: auto; text-align: center; }
 .diagram-svg svg { max-width: 100%; height: auto; }
 .diagram-wait { padding: var(--space-6) 0; text-align: center; font-size: 13px; }

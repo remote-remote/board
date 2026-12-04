@@ -5,7 +5,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BLOCKS } from "../src/blocks/index.ts";
 import * as protocol from "../src/protocol.ts";
 import { ack, readAnswers, registerBoard, sendMessage, sendQueued, setQueued } from "../src/store.ts";
@@ -13,6 +13,7 @@ import { buildView } from "../src/view.ts";
 import * as api from "../web/api.js";
 import { RENDERERS } from "../web/blocks/index.js";
 import { boardView } from "../web/board.js";
+import * as copy from "../web/copy.js";
 import { draft, ui } from "../web/state.js";
 import { ordered, pickTab, tabButton } from "../web/tabs.js";
 
@@ -276,5 +277,82 @@ describe("the sidebar's fold", () => {
     const items = [...Array.from({ length: 6 }, (_, i) => ({ ...done, id: `d${i}` })), ...seg.timeline.items.filter((/** @type {any} */ it) => it.state !== "done")];
     const html = RENDERERS.timeline({ ...seg, timeline: { ok: true, items } }, { boardId: id, index: 0, key: "" });
     expect(html).toContain(`<details class="fold tl-earlier" data-details="${id}/${seg.block.id ?? seg.block.path}/earlier" ><summary><span class="tl-dot"></span><span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span></summary>`);
+  });
+});
+
+describe("the copy button", () => {
+  /** @type {string[]} */
+  let copied;
+  /** The copy button's key in the block that starts at a marker. */
+  const keyAfter = (/** @type {string} */ html, /** @type {string} */ marker) => {
+    const m = html.slice(html.indexOf(marker)).match(/data-action="copy" data-key="([^"]+)"/);
+    return m?.[1] ?? "";
+  };
+  const click = (/** @type {string} */ key) => copy.actions.copy({ key, el: /** @type {any} */ ({}), root: /** @type {any} */ ({}) });
+
+  beforeEach(() => {
+    copied = [];
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { clipboard: { writeText: async (/** @type {string} */ t) => void copied.push(t) } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("copies a file's and a log's lines without their line numbers", async () => {
+    const html = render();
+    await click(keyAfter(html, '<span class="ptr-kind">file</span> A note'));
+    await click(keyAfter(html, '<span class="ptr-kind">log</span>'));
+    expect(copied).toEqual(["one\ntwo\nthree", "two\nthree"]);
+  });
+
+  it("copies a diff as a unified diff that ends in a newline, and a diagram's source", async () => {
+    const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "diff"));
+    const text = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new";
+    const diff = RENDERERS.diff({ ...seg, pointer: { ok: true, title: "d", text, firstLine: 1, truncated: false } }, { boardId: id, index: 0, key: "d" });
+    expect(diff).toContain('title="Copy as a unified diff"');
+    await click("d");
+    await click(keyAfter(render(), "<figcaption>Loop</figcaption>"));
+    expect(copied).toEqual([text + "\n", "flowchart LR\n  ask[board ask] --> page[Page] --> wait[board wait]"]);
+  });
+
+  it("copies every line of a folded listing", async () => {
+    const key = keyAfter(render(), '<span class="ptr-kind">file</span> A note');
+    ui.closedDetails.add(key);
+    const folded = render();
+    expect(folded).toContain(`<details class="ptr" data-details="${key}" >`);
+    await click(key);
+    expect(copied).toEqual(["one\ntwo\nthree"]);
+  });
+
+  it("says Copied until the moment passes, across re-renders", async () => {
+    const key = keyAfter(render(), '<span class="ptr-kind">file</span>');
+    await click(key);
+    expect(render()).toContain(`data-action="copy" data-key="${key}" title="Copy without line numbers">Copied</button>`);
+    expect(render()).toContain(`data-action="copy" data-key="${key}" title="Copy without line numbers">Copied</button>`);
+    vi.advanceTimersByTime(2000);
+    expect(render()).toContain(`data-action="copy" data-key="${key}" title="Copy without line numbers">Copy</button>`);
+  });
+
+  it("says so when the browser refuses the copy", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: async () => Promise.reject(new Error("denied")) } });
+    const key = keyAfter(render(), '<span class="ptr-kind">file</span>');
+    await click(key);
+    expect(render()).toContain(`data-key="${key}" title="Copy without line numbers">Copy failed</button>`);
+  });
+
+  it("keeps a diagram's caption as its figure's first child, so the figure takes its name", () => {
+    expect(render()).toMatch(/<figure class="block diagram"[^>]*>\s*<figcaption>Loop<\/figcaption><button class="btn ghost copy" data-action="copy"/);
+  });
+
+  it("offers a copy on an approval's diff, and none on a listing with nothing in it", () => {
+    const html = render();
+    expect(between(html, `id="b-${id}/ship"`, "</section>")).toContain('data-action="copy"');
+    const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "file"));
+    const empty = RENDERERS.file({ ...seg, pointer: { ...seg.pointer, text: "" } }, { boardId: id, index: 0, key: "k" });
+    const failed = RENDERERS.file({ ...seg, pointer: { ok: false, error: "gone" } }, { boardId: id, index: 0, key: "k" });
+    expect(empty).not.toContain('data-action="copy"');
+    expect(failed).not.toContain('data-action="copy"');
   });
 });

@@ -1,4 +1,5 @@
 /** @import { BlockOf, BlockSegment, Renderer } from "../types.d.ts" */
+import { copyButton } from "../copy.js";
 import { esc, replies } from "../markup.js";
 import { ui } from "../state.js";
 
@@ -37,8 +38,10 @@ export function pointerView(key, block, pointer) {
     : `<span class="row muted">${isDiff ? "(no changes)" : "(empty)"}</span>`;
   const open = ui.openDetails.has(key) || (!ui.closedDetails.has(key) && lines.length <= OPEN_UP_TO);
   const title = "title" in block ? block.title : undefined;
+  // A diff copies with its final newline so `git apply` takes it. A file or log does not, so a paste into a shell runs nothing.
+  const copy = lines.length ? copyButton(key, isDiff ? pointer.text + "\n" : pointer.text, isDiff ? "Copy as a unified diff" : "Copy without line numbers") : "";
   return `<details class="ptr" data-details="${esc(key)}" ${open ? "open" : ""}>
-    <summary><span class="ptr-kind">${esc(block.pointer.kind)}</span> ${esc(title ?? pointer.title)} <span class="muted">${lines.length} lines${pointer.truncated ? ", truncated" : ""}</span></summary>
+    <summary><span class="ptr-kind">${esc(block.pointer.kind)}</span> ${esc(title ?? pointer.title)} <span class="muted">${lines.length} lines${pointer.truncated ? ", truncated" : ""}</span>${copy}</summary>
     <pre>${body}</pre></details>`;
 }
 
