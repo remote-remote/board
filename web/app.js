@@ -11,6 +11,7 @@ import { initWork } from "./blocks/work.js";
 import { drawDiagrams } from "./blocks/mermaid.js";
 import * as board from "./board.js";
 import * as copy from "./copy.js";
+import { emptyState } from "./markup.js";
 import { draft, liveTabs, ui } from "./state.js";
 import { initTabs, ordered, pickTab, tabButton } from "./tabs.js";
 import { initKeys } from "./keys.js";
@@ -23,6 +24,9 @@ const conn = el("conn");
 const summary = el("summary");
 const connText = el("conn-text");
 const tabBar = el("tabs");
+const strip = el("strip");
+/** Whether the event stream is up. While it is down nothing can be sent, so Send is off and a strip says so. */
+let live = true;
 
 /** Clicks on `data-action`, by action name. A block's actions live in its module under blocks/. @type {Record<string, Action>} */
 const ACTIONS = { ...blockActions, ...board.actions, ...copy.actions };
@@ -53,7 +57,7 @@ function render(pick) {
   const tabs = ordered(liveTabs());
   const open = tabs.reduce((n, t) => n + t.open, 0);
   summary.textContent = tabs.length ? `${open} waiting on you${ui.view.queued ? ` · ${ui.view.queued} queued` : ""}` : "";
-  sendBtn.disabled = ui.view.queued === 0;
+  sendBtn.disabled = ui.view.queued === 0 || !live;
   sendBtn.textContent = ui.view.queued ? `Send ${ui.view.queued} queued` : "Nothing queued";
   document.title = open ? `(${open}) Board` : "Board";
 
@@ -65,7 +69,7 @@ function render(pick) {
   if (ui.selected !== was) tabBar.querySelector(".tab.is-selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   const html = tabs.length
     ? tabs.map(board.boardView).join("")
-    : `<p class="empty">Nothing waiting. Agents post here with <code>board ask board.md</code>.</p>`;
+    : emptyState("No boards yet", "A session posts one with <code>board ask file.md</code>.");
   parkFrames();
   root.innerHTML = html;
   placeFrames(root);
@@ -116,7 +120,7 @@ root.addEventListener(
 );
 
 async function send() {
-  if (!ui.view?.queued) return;
+  if (!ui.view?.queued || !live) return;
   sendBtn.disabled = true;
   await sendQueued();
 }
@@ -134,6 +138,7 @@ document.addEventListener("keydown", async (e) => {
   if (e.metaKey || e.ctrlKey) send();
 });
 
+root.innerHTML = emptyState("Connecting…", `The server is at <code>${location.host}</code>.`);
 initFrames(render);
 initWork(root, render);
 copy.initCopy(render);
@@ -149,7 +154,10 @@ connect({
   onStatus(up) {
     conn.classList.toggle("up", up);
     conn.title = up ? "Live" : "Disconnected";
-    connText.textContent = up ? "Connected" : "Disconnected, retrying";
+    connText.textContent = up ? "Connected" : "Disconnected";
+    live = up;
+    strip.hidden = up;
+    render();
   },
 });
 // Times such as "5m ago" move on without a push.

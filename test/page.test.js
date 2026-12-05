@@ -14,7 +14,7 @@ import * as api from "../web/api.js";
 import { RENDERERS } from "../web/blocks/index.js";
 import { boardView } from "../web/board.js";
 import * as copy from "../web/copy.js";
-import { clock } from "../web/markup.js";
+import { clock, emptyState } from "../web/markup.js";
 import { draft, ui } from "../web/state.js";
 import { ordered, pickTab, tabButton } from "../web/tabs.js";
 
@@ -186,6 +186,10 @@ describe("a rendered board", () => {
     const html = render();
     expect(html).toContain('<div class="block evidence"><span class="ev ev-measured"><span class="ev-mark"></span>measured</span><span class="ev-src">pnpm test</span>');
     expect(between(html, `id="b-${id}/pick"`, "</section>")).toContain('<div class="answer-ev"><span class="ev ev-inferred"><span class="ev-mark"></span>inferred</span><span class="ev-src">from the code</span></div>');
+  });
+
+  it("says what is so and what to do when there is no board to show", () => {
+    expect(emptyState("No boards yet", "A session posts one with <code>board ask file.md</code>.")).toBe('<div class="empty"><b>No boards yet</b><span>A session posts one with <code>board ask file.md</code>.</span></div>');
   });
 
   it("escapes what a board and its files hold", () => {
