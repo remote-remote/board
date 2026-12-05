@@ -1,24 +1,24 @@
 /* Reads only tokens.css. Colour carries state, and every state also has a word or a shape. */
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { display: flex; flex-direction: column; overflow: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 14px/21px var(--font-sans); -webkit-font-smoothing: antialiased; }
+body { display: flex; flex-direction: column; overflow: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 13px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
 code, pre { font-family: var(--font-mono); }
-code { font-size: 12px; }
+code { font-size: 0.88em; }
 .muted { color: var(--ink-muted); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Header */
 .top { flex: none; z-index: 2; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
 .bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-6); }
-.bar h1 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 650; letter-spacing: -0.01em; }
+.bar h1 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
 .summary { flex: 1; color: var(--ink-muted); font-size: 13px; }
 .conn { width: 8px; height: 8px; border-radius: var(--radius-pill); background: transparent; box-shadow: inset 0 0 0 1.5px var(--danger); }
 .conn.up { background: var(--success); box-shadow: none; }
 
 /* Buttons */
 button { font: inherit; color: inherit; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--radius-md); font: 500 14px/20px var(--font-sans); cursor: pointer; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
-.btn.sm { height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-sm); font-size: 13px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); font: 500 12.5px/18px var(--font-sans); cursor: pointer; white-space: nowrap; transition: background-color .12s, border-color .12s, color .12s; }
+.btn.sm { height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: 12px; }
 .btn.primary { background: var(--primary); color: var(--on-primary); }
 .btn.primary:hover:not(:disabled) { background: var(--primary-hover); }
 .btn.secondary { background: var(--surface); border-color: var(--border-strong); }
@@ -96,11 +96,11 @@ main > .empty { margin-top: 96px; }
 
 /* Board: the titled panel */
 .board:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.board { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); padding: var(--space-4) var(--space-6) var(--space-6); }
+.board { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-6) var(--space-6); }
 .board-head { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; padding-bottom: var(--space-4); margin: 0 calc(-1 * var(--space-6)) var(--space-2); padding-inline: var(--space-6); border-bottom: 1px solid var(--border); }
 .board-head > div:first-child { flex: 1 1 320px; min-width: 0; }
 .board-head .counts { padding-top: 5px; }
-.board-headline { margin: 2px 0 4px; font-size: 14px; line-height: 20px; color: var(--ink); }
+.board-headline { margin: 2px 0 4px; font-size: 13px; line-height: 20px; color: var(--ink); }
 /* A board's views: inner tabs, quieter than the tab bar above them. They stick to the top of
    .board-scroll, over the panel's own surface, so a long view keeps them in reach. The side
    shadows paint that surface over .board-scroll's gutters too, so a block's shadow can't show
@@ -111,13 +111,13 @@ main > .empty { margin-top: 96px; }
 .view-pick { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: -1px; padding: 6px var(--space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-muted); font: 500 13px/20px var(--font-sans); cursor: pointer; }
 .view-pick:hover { color: var(--ink); }
 .view-pick.is-selected { color: var(--ink); border-bottom-color: var(--primary); }
-.board-title { font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em; }
+.board-title { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.015em; }
 
 /* Agent-written prose */
 .prose { color: var(--ink); }
 .prose h1 { display: none; }
-.prose h2 { margin: var(--space-6) 0 var(--space-1); font-size: 14px; line-height: 20px; font-weight: 600; }
-.prose h3 { margin: var(--space-4) 0 var(--space-1); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink-muted); }
+.prose h2 { margin: var(--space-6) 0 var(--space-2); padding-bottom: 5px; border-bottom: 1px solid var(--border); font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.prose h3 { margin: var(--space-4) 0 var(--space-1); font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
 .prose p, .prose ul, .prose ol { margin: var(--space-2) 0; }
 .prose ul, .prose ol { padding-left: 20px; }
 .prose li + li { margin-top: 2px; }
@@ -125,13 +125,13 @@ main > .empty { margin-top: 96px; }
 .prose :not(pre) > code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .prose pre { margin: var(--space-3) 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-2); font-size: 12px; line-height: 18px; overflow-x: auto; }
 .prose blockquote { margin: var(--space-3) 0; padding-left: var(--space-3); border-left: 2px solid var(--border-strong); color: var(--ink-muted); }
-.prose table { border-collapse: collapse; margin: var(--space-3) 0; font-size: 13px; }
-.prose th, .prose td { padding: 6px var(--space-3); border-bottom: 1px solid var(--border); text-align: left; }
-.prose th { font-weight: 600; }
+.prose table { border-collapse: collapse; margin: var(--space-3) 0; font-size: 12.5px; }
+.prose th, .prose td { padding: 4px var(--space-3) 4px 0; border-bottom: 1px solid var(--border); text-align: left; }
+.prose th { font-weight: 500; color: var(--ink-muted); }
 
 /* Blocks */
 .block { margin: var(--space-4) 0; }
-.block.answer { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: var(--space-4); }
+.block.answer { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3); }
 /* An answered block: one line in place, opening to its note, replies, and a change */
 .block.answer.answered-row { box-shadow: none; background: transparent; padding: 0; margin: var(--space-1) 0; }
 .answered-row > summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; font-size: 13px; line-height: 20px; }
@@ -144,12 +144,12 @@ main > .empty { margin-top: 96px; }
 .row-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) * 2 + 18px); font-size: 13px; }
 .row-body .replies { width: 100%; margin-top: 0; }
 .answered-row[open] > summary :is(.row-q, .row-a):not(.row-outcome) { visibility: hidden; }
-.row-full-q { font-size: 14px; line-height: 21px; font-weight: 600; }
-.row-full-a { font-size: 14px; line-height: 21px; }
+.row-full-q { font-size: 13px; line-height: 20px; font-weight: 600; }
+.row-full-a { font-size: 13px; line-height: 20px; }
 .block-head { display: flex; gap: var(--space-2); align-items: center; }
 .type { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.01em; }
 .bid { margin-left: auto; color: var(--ink-muted); font: 12px/16px var(--font-mono); }
-.question { margin: var(--space-2) 0 var(--space-3); font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.question { margin: var(--space-1) 0 var(--space-2); font-size: 14px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset > .btn.ghost { margin-top: var(--space-2); }
 
@@ -171,15 +171,15 @@ fieldset > .btn.ghost { margin-top: var(--space-2); }
 .is-selected .ctl.check::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .opt-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .opt-label { font-weight: 500; }
-.opt-note { margin-top: 2px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.opt-note { color: var(--ink-muted); font-size: 12px; line-height: 18px; }
 .rec { margin-left: var(--space-2); height: 20px; }
 .approve { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 fieldset > .btn.primary { margin-top: var(--space-3); }
 
 /* Text inputs */
-textarea { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 14px/21px var(--font-sans); resize: none; overflow: hidden; transition: border-color .12s, box-shadow .12s; }
+textarea { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 13px/20px var(--font-sans); resize: none; overflow: hidden; transition: border-color .12s, box-shadow .12s; }
 textarea::placeholder { color: var(--ink-muted); }
-textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--primary-soft); }
+textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 2px var(--primary-soft); }
 textarea:disabled { background: var(--surface-2); }
 textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; }
 .hint { margin-top: var(--space-2); color: var(--warning); font-size: 13px; line-height: 18px; }
