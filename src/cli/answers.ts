@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fail, type Command, type Invocation } from "./command.ts";
 import { setOutcome } from "../format/edit.ts";
-import { sessionFrom } from "../sessions.ts";
+import { markTurn, sessionFrom } from "../sessions.ts";
 import { ack as ackIds, clearWaitPid, readAcks, readAnswers, readCursor, setWaitPid, writeCursor, type Answer } from "../store.ts";
 import { formatAnswers } from "./answer-lines.ts";
 
@@ -19,6 +19,8 @@ export const wait: Command = async ({ values }) => {
       if (answers.length > cursor) {
         console.log(formatAnswers(answers.slice(cursor)).join("\n"));
         writeCursor(session, answers.length);
+        // The session wakes on this output with no prompt, so no prompt hook marks it working.
+        markTurn(session, "working");
         return;
       }
       if (Date.now() > deadline) {

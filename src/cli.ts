@@ -17,6 +17,7 @@ const HELP = `board: a decision board for agent sessions
   board status [--all]           list this session's boards and block states
   board end                      mark this session ended
   board stop-hook                the plugin's Stop hook: reads the hook's JSON on stdin
+  board prompt-hook              the plugin's UserPromptSubmit hook: marks the session working
   board dismiss <file.md>        remove a board from the page
   board serve                    run the server (ask starts it when needed)
 
@@ -33,7 +34,8 @@ const COMMANDS: Record<string, () => Promise<Command>> = {
   check: async () => (await import("./cli/post.ts")).check,
   wait: async () => (await import("./cli/answers.ts")).wait,
   ack: async () => (await import("./cli/answers.ts")).ack,
-  "stop-hook": async () => (await import("./cli/stop-hook.ts")).stopHook,
+  "stop-hook": async () => (await import("./cli/hooks.ts")).stopHook,
+  "prompt-hook": async () => (await import("./cli/hooks.ts")).promptHook,
   remove: async () => (await import("./cli/file.ts")).remove,
   headline: async () => (await import("./cli/file.ts")).headline,
   status: async () => (await import("./cli/session.ts")).status,

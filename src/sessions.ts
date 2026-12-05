@@ -1,4 +1,4 @@
-import { pidAlive, readEnded, type BoardEntry } from "./store.ts";
+import { listBoards, pidAlive, readEnded, setTurn, type BoardEntry, type TurnState } from "./store.ts";
 
 /**
  * What board knows about a session, derived from the state directory. Anything new that is true of a session rather
@@ -19,3 +19,11 @@ export const saidDone = (session: string, ended = readEnded()) => ended.has(sess
  * this. It is wider than `saidDone` because a tab outlives a crashed session, which never runs `board end`.
  */
 export const tabEnded = (entry: BoardEntry, ended = readEnded()) => ended.has(entry.session) || (entry.pid !== undefined && !pidAlive(entry.pid));
+
+/**
+ * Records whether the session is working or waiting on the user, for a session with a board only: every session with
+ * the plugin runs the hooks, and one with no board has no tab to show it on.
+ */
+export function markTurn(session: string, state: TurnState, boards = listBoards()) {
+  if (boards.some((b) => b.session === session) && !saidDone(session)) setTurn(session, state);
+}
