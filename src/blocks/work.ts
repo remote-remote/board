@@ -236,8 +236,7 @@ export function workArgs(r: Partial<WorkRequest>): { args: string[] } | { error:
     case "cancel":
       return { args: ["cancel", id, ...(line ? [line] : [])] };
     case "move": {
-      if (r.where === "top" || r.where === "bottom") return { args: ["move", id, `--${r.where}`] };
-      if (r.where !== "before" && r.where !== "after") return { error: `move needs where: top, bottom, before, or after` };
+      if (r.where !== "before" && r.where !== "after") return { error: `move needs where: before or after` };
       if (typeof r.other !== "string" || !ITEM_ID.test(r.other)) return { error: `not a work item id: ${r.other}` };
       return { args: ["move", id, `--${r.where}`, r.other] };
     }
@@ -274,6 +273,8 @@ export async function runWork(block: Timeline | Cards, baseDir: string, r: Parti
   if (loaded.error) return { ok: false, status: 409, error: loaded.error };
   const items = loaded.data?.timeline?.ok ? loaded.data.timeline.items : [];
   if (!items.some((it) => it.id === r.id)) return { ok: false, status: 409, error: `the block does not show ${r.id}` };
+  const queued = (id?: string) => items.some((it) => it.id === id && it.state === "queued");
+  if (r.verb === "move" && !(queued(r.id) && queued(r.other))) return { ok: false, status: 409, error: "move takes two queued items the block shows" };
   const [program, ...lead] = block.actions as [string, ...string[]];
   return new Promise((done) => {
     const child = execFile(resolve(baseDir, program), [...lead, ...built.args], { cwd: baseDir, timeout: WORK_TIMEOUT_MS }, (e, stdout, stderr) => {

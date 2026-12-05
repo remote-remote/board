@@ -142,6 +142,10 @@ describe("the work route", () => {
     const res = await work({ board: entry.id, line, verb: "unhold", id: "zz" });
     expect([res.status, await res.json()]).toEqual([409, { error: "the block does not show zz" }]);
     expect((await work({ board: entry.id, line: 1, verb: "unhold", id: "c" })).status).toBe(409);
+    for (const [id, other] of [["a", "zz"], ["a", "c"], ["c", "a"]]) {
+      const res = await work({ board: entry.id, line, verb: "move", id, where: "before", other });
+      expect([res.status, await res.json()]).toEqual([409, { error: "move takes two queued items the block shows" }]);
+    }
     expect((await work({ board: entry.id, line, verb: "rm", id: "c" })).status).toBe(400);
     expect((await work({ board: entry.id, line, verb: "unhold", id: "../c" })).status).toBe(400);
     writeFileSync(entry.file, `# W\n\n${fence}timeline path=work\n${fence}\n`);

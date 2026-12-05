@@ -65,8 +65,8 @@ export interface WorkRequest {
   id: string;
   /** The reason, title, note, or owner. */
   text?: string;
-  /** Where `move` puts the item: relative to `other` for before and after. */
-  where?: "top" | "bottom" | "before" | "after";
+  /** Where `move` puts the item, relative to `other`. */
+  where?: "before" | "after";
   other?: string;
 }
 

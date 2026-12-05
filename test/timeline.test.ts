@@ -238,7 +238,6 @@ describe("workArgs", () => {
   it("builds each verb's arguments, folding line breaks in one-line fields", () => {
     expect(workArgs({ verb: "cancel", id: "a" })).toEqual({ args: ["cancel", "a"] });
     expect(workArgs({ verb: "cancel", id: "a", text: " dropped\n  for now " })).toEqual({ args: ["cancel", "a", "dropped for now"] });
-    expect(workArgs({ verb: "move", id: "a", where: "top" })).toEqual({ args: ["move", "a", "--top"] });
     expect(workArgs({ verb: "move", id: "a", where: "after", other: "b-2" })).toEqual({ args: ["move", "a", "--after", "b-2"] });
     expect(workArgs({ verb: "title", id: "a", text: "New\ntitle" })).toEqual({ args: ["title", "a", "New title"] });
     expect(workArgs({ verb: "hold", id: "a", text: "waiting on X" })).toEqual({ args: ["hold", "a", "waiting on X"] });
@@ -259,6 +258,7 @@ describe("workArgs", () => {
       { verb: "note", id: "a", text: "" },
       { verb: "owner", id: "a", text: "root" },
       { verb: "move", id: "a" },
+      { verb: "move", id: "a", where: "top" as never },
       { verb: "move", id: "a", where: "before" },
       { verb: "move", id: "a", where: "after", other: "-x" },
     ] as const;
