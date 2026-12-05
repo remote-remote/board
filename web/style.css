@@ -130,65 +130,81 @@ main > .empty { margin-top: 96px; }
 .prose th { font-weight: 500; color: var(--ink-muted); }
 
 /* Blocks */
-.block { margin: var(--space-4) 0; }
-.block.answer { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3); }
+.block { margin: var(--space-3) 0; }
+/* An answer block: its state's mark in a gutter at the left, then the question and its controls. */
+.block.answer { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 9px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px; }
+.block.answer > .st-icon { margin-top: 4px; }
+.question-row { display: flex; align-items: baseline; gap: var(--space-3); }
+.question { flex: 1; min-width: 0; margin: 0 0 var(--space-1); font-size: 14px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.bid { flex: none; color: var(--ink-muted); font: 11.5px/16px var(--font-mono); }
+.answer-ev { margin: 0 0 var(--space-2); font-size: 11.5px; line-height: 16px; color: var(--ink-muted); }
+fieldset { border: 0; padding: 0; margin: var(--space-1) 0 0; min-width: 0; }
+.answer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: var(--space-2); }
+.answer-foot:empty { display: none; }
+
+/* A state's mark. Each state has its own shape as well as its colour. */
+.st-icon { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-pill); border: 1.5px solid var(--ink-muted); font: 700 9px/1 var(--font-sans); }
+.st-i-open { border-style: dashed; border-color: var(--warning); }
+.st-i-queued { border-color: var(--primary); background: conic-gradient(var(--primary) 50%, transparent 0); }
+.st-i-sent { background: conic-gradient(var(--ink-muted) 75%, transparent 0); }
+.st-i-applied { border-color: var(--success); background: var(--success); }
+.st-i-applied::after { content: ""; width: 3px; height: 6px; margin-top: -1px; border: solid var(--surface); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.st-i-changed { border-color: var(--warning); color: var(--warning); }
+.st-i-changed::after { content: "!"; }
+
 /* An answered block: one line in place, opening to its note, replies, and a change */
-.block.answer.answered-row { box-shadow: none; background: transparent; padding: 0; margin: var(--space-1) 0; }
-.answered-row > summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); cursor: pointer; list-style: none; font-size: 13px; line-height: 20px; }
+.block.answer.answered-row { display: block; background: transparent; border: 0; padding: 0; margin: 1px 0; }
+.answered-row > summary { display: flex; align-items: center; gap: 9px; padding: 5px 10px; border-radius: var(--radius-md); cursor: pointer; list-style: none; font-size: 12.5px; line-height: 20px; }
 .answered-row > summary::-webkit-details-marker { display: none; }
-.answered-row > summary:hover { background: var(--surface-2); border-radius: var(--radius-lg); }
+.answered-row > summary:hover { background: var(--surface-2); }
 .row-q { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
 .row-outcome { color: var(--ink); }
-.row-a { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-when { flex: none; font-size: 12px; }
-.row-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) * 2 + 18px); font-size: 13px; }
+.row-a { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
+.row-when { flex: none; font-size: 11.5px; }
+.row-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-1) 10px var(--space-3) 33px; font-size: 12.5px; }
 .row-body .replies { width: 100%; margin-top: 0; }
 .answered-row[open] > summary :is(.row-q, .row-a):not(.row-outcome) { visibility: hidden; }
 .row-full-q { font-size: 13px; line-height: 20px; font-weight: 600; }
 .row-full-a { font-size: 13px; line-height: 20px; }
-.block-head { display: flex; gap: var(--space-2); align-items: center; }
-.type { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.01em; }
-.bid { margin-left: auto; color: var(--ink-muted); font: 12px/16px var(--font-mono); }
-.question { margin: var(--space-1) 0 var(--space-2); font-size: 14px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-fieldset > .btn.ghost { margin-top: var(--space-2); }
 
-/* Option cards: decision and checklist */
-.options { display: grid; gap: var(--space-2); }
-.options + .skip { margin-top: var(--space-2); }
-.opt { position: relative; display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; padding: var(--space-3); text-align: left; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); cursor: pointer; transition: border-color .12s, background-color .12s; }
+/* Options: one joined list for a decision or a checklist, a row per option with its note under its label */
+.options { border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.options + .skip, .options + .btn.primary { margin-top: var(--space-2); }
+.opt { position: relative; display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 10px; text-align: left; background: var(--surface); border: 0; cursor: pointer; transition: background-color .12s; }
+.opt + .opt { border-top: 1px solid var(--border); }
 .opt:hover:not(:disabled) { background: var(--surface-2); }
-.opt.is-selected { background: var(--primary-soft); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.opt.is-selected { background: var(--primary-soft); }
 :disabled .opt, .opt:disabled { opacity: .5; cursor: not-allowed; }
 .opt-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.opt-input:focus-visible ~ .ctl { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ctl { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border: 1.5px solid var(--border-strong); background: var(--surface); }
+.opt-input:focus-visible ~ .ctl, .opt:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ctl { flex: none; display: grid; place-items: center; width: 14px; height: 14px; margin-top: 3px; border: 1.5px solid var(--border-strong); background: var(--surface); }
 .ctl.radio { border-radius: var(--radius-pill); }
-.ctl.check { border-radius: 5px; }
+.ctl.check { border-radius: var(--radius-sm); }
 .is-selected .ctl { border-color: var(--primary); }
-.is-selected .ctl.radio::after { content: ""; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--primary); }
+.is-selected .ctl.radio { border-width: 4px; }
 .is-selected .ctl.check { background: var(--primary); }
-.is-selected .ctl.check::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.is-selected .ctl.check::after { content: ""; width: 3px; height: 6px; margin-top: -1px; border: solid var(--on-primary); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .opt-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.opt-label { font-weight: 500; }
 .opt-note { color: var(--ink-muted); font-size: 12px; line-height: 18px; }
-.rec { margin-left: var(--space-2); height: 20px; }
-.approve { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-fieldset > .btn.primary { margin-top: var(--space-3); }
+.rec { margin-left: 6px; font-size: 11px; font-weight: 500; color: var(--primary); white-space: nowrap; }
+.skip.is-selected { background: var(--primary-soft); color: var(--primary); }
+/* An approval's three answers, as one segmented control */
+.approve { display: inline-flex; }
+.approve .btn { border-radius: 0; }
+.approve .btn + .btn { margin-left: -1px; }
+.approve .btn:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+.approve .btn:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.approve .btn.is-selected { position: relative; box-shadow: none; }
+.answer-text + .btn.primary { margin-top: var(--space-2); }
 
 /* Text inputs */
-textarea { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 13px/20px var(--font-sans); resize: none; overflow: hidden; transition: border-color .12s, box-shadow .12s; }
+textarea { display: block; width: 100%; padding: 6px 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--bg); color: var(--ink); font: 13px/20px var(--font-sans); resize: none; overflow: hidden; transition: border-color .12s, box-shadow .12s; }
 textarea::placeholder { color: var(--ink-muted); }
 textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 2px var(--primary-soft); }
 textarea:disabled { background: var(--surface-2); }
-textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; }
-.hint { margin-top: var(--space-2); color: var(--warning); font-size: 13px; line-height: 18px; }
+textarea.note { margin-top: var(--space-2); font-size: 12.5px; line-height: 18px; }
+.hint { margin-top: var(--space-2); color: var(--warning); font-size: 12.5px; line-height: 18px; }
 .hint:empty { display: none; }
-
-/* An answer already given */
-.done-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-pill); background: var(--success); }
-.done-mark.sent { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border-strong); }
-.done-mark.applied::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 /* Banners */
 .banner { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: 13px; line-height: 18px; }

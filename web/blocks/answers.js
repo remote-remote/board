@@ -1,20 +1,23 @@
 // The blocks the user answers: decision, checklist, question, approve. The server's half is src/blocks/answers.ts.
 /** @import { Action, AnswerSegment, BlockOf, BlockState, Draft, InputHandler, Option, Renderer } from "../types.d.ts" */
 import { queueAnswer } from "../api.js";
-import { ago, badge, esc, replies } from "../markup.js";
+import { ago, esc, replies } from "../markup.js";
 import { draft, findSeg, ui } from "../state.js";
 import { evidenceChip } from "./evidence.js";
 import { pointerView } from "./pointers.js";
 
 /** @type {Record<BlockState, string>} */
-export const STATE_LABEL = { open: "open", queued: "queued", sent: "sent", applied: "applied", changed: "changed since answered" };
-/** @type {Record<BlockState, string>} */
 export const STATE_BADGE = { open: "Needs answer", queued: "Queued", sent: "Sent", applied: "Applied", changed: "Answer again" };
-// Each colour means one state: amber needs you, blue is your pick, green is done.
-/** @type {Record<BlockState, string>} */
-export const STATE_TONE = { open: "warning", queued: "primary", sent: "neutral", applied: "success", changed: "warning" };
 
-const recommended = '<span class="badge primary rec">Recommended</span>';
+/**
+ * A state's mark, the same on an open block, a folded row, and a message. Each state has its own shape, so none
+ * leans on colour: a dashed ring needs you, a half is queued, three quarters is sent, a check is applied, and a
+ * mark with a bar was changed since you answered. The word is its hover text.
+ * @param {BlockState} state
+ */
+export const stateIcon = (state) => `<span class="st-icon st-i-${state}" title="${STATE_BADGE[state]}" role="img" aria-label="${STATE_BADGE[state]}"></span>`;
+
+const recommended = '<span class="rec">Recommended</span>';
 /** @type {Record<string, string>} */
 const APPROVE = { yes: "Approve", no: "Reject", change: "Request changes" };
 
@@ -31,11 +34,15 @@ function valueLabel(block, value) {
   return String(value);
 }
 
-/** @param {string} key @param {Draft} d @param {AnswerSegment} seg */
+/** The note box once the user opened it or the answer has a note, and the button that opens it until then. @param {string} key @param {Draft} d @param {AnswerSegment} seg */
 function noteBox(key, d, seg) {
   const value = d.note ?? seg.queued?.note ?? "";
-  return `<textarea class="note" rows="1" placeholder="Note (optional)" data-field="note" data-key="${esc(key)}" data-focus="${esc(key)}:note">${esc(value)}</textarea>`;
+  if (!d.noteOpen && !value.trim()) return { button: `<button class="btn ghost sm" data-action="note-open" data-key="${esc(key)}">Add note</button>`, box: "" };
+  return { button: "", box: `<textarea class="note" rows="1" placeholder="Note (optional)" data-field="note" data-key="${esc(key)}" data-focus="${esc(key)}:note">${esc(value)}</textarea>` };
 }
+
+/** Puts the caret in a block's note box once the page has drawn it. @param {HTMLElement} root @param {string} key */
+const focusNote = (root, key) => requestAnimationFrame(() => /** @type {HTMLElement | null} */ (root.querySelector(`[data-focus="${CSS.escape(key + ":note")}"]`))?.focus());
 
 /** A blank question answer is sent as "", which means the user skipped it. @param {string} text */
 const questionValue = (text) => (text.trim() ? text : "");
@@ -62,8 +69,7 @@ const CONTROLS = {
           <span class="ctl radio"></span>
           ${optionText(o)}</button>`,
       )
-      .join("")}</div>
-      <button class="btn secondary sm skip ${qv === "" ? "is-selected" : ""}" data-action="pick" data-key="${esc(key)}" data-value="">Skip</button>`;
+      .join("")}</div>`;
   },
   /** @param {string} key @param {AnswerSegment & { block: BlockOf<"checklist"> }} seg @param {Draft} d */
   checklist(key, seg, d) {
@@ -89,12 +95,12 @@ const CONTROLS = {
     return `<textarea class="answer-text" rows="3" placeholder="${esc(seg.block.placeholder ?? "Your answer, or leave blank to skip")}" data-field="text" data-key="${esc(key)}" data-focus="${esc(key)}:text">${esc(text)}</textarea>
       <button class="btn primary" data-action="queue-text" data-key="${esc(key)}" ${btn.disabled ? "disabled" : ""}>${btn.label}</button>`;
   },
-  /** @param {string} key @param {AnswerSegment & { block: BlockOf<"approve"> }} seg */
-  approve(key, seg) {
+  /** @param {string} key @param {AnswerSegment & { block: BlockOf<"approve"> }} seg @param {Draft} d */
+  approve(key, seg, d) {
     const qv = seg.queued?.value;
     return `<div class="approve">${Object.entries(APPROVE)
       .map(([v, label]) => `<button class="btn secondary ap-${v} ${qv === v ? "is-selected" : ""}" data-action="approve" data-key="${esc(key)}" data-value="${v}">${label}</button>`)
-      .join("")}</div><div class="hint" data-hint="${esc(key)}"></div>`;
+      .join("")}</div><div class="hint" data-hint="${esc(key)}">${esc(d.hint ?? "")}</div>`;
   },
 };
 
@@ -115,7 +121,7 @@ function answeredRow(key, seg) {
   if (!a || !state) return "";
   const dk = `${key}:answered`;
   return `<details class="block answer answered-row st-${state}" id="b-${esc(key)}" data-details="${esc(dk)}" ${ui.openDetails.has(dk) ? "open" : ""}>
-    <summary><span class="done-mark ${state}" title="${STATE_BADGE[state]}"></span>
+    <summary>${stateIcon(state)}
       ${
         b.outcome
           ? `<span class="row-q row-outcome" title="${esc(b.outcome)}">${esc(b.outcome)}</span>`
@@ -147,16 +153,23 @@ export const answer = (seg, at) => {
     status = `<div class="banner warn">The agent changed this after you answered <b>${esc(valueLabel(b, prev.value))}</b> ${ago(prev.sentAt)}. Answer again.</div>`;
   }
   const controls = /** @type {(key: string, seg: AnswerSegment, d: Draft) => string} */ (CONTROLS[b.type]);
-  const inner = `${status}${controls(key, seg, d)}${noteBox(key, d, seg)}
-       ${state === "queued" ? `<button class="btn ghost sm" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : ""}
-       ${d.editing ? `<button class="btn ghost sm" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : ""}`;
+  const note = noteBox(key, d, seg);
+  const foot = [
+    b.type === "decision" ? `<button class="btn ghost sm skip ${seg.queued?.value === "" ? "is-selected" : ""}" data-action="pick" data-key="${esc(key)}" data-value="">Skip</button>` : "",
+    note.button,
+    state === "queued" ? `<button class="btn ghost sm" data-action="unqueue" data-key="${esc(key)}">Unqueue</button>` : "",
+    d.editing ? `<button class="btn ghost sm" data-action="cancel-edit" data-key="${esc(key)}">Keep previous answer</button>` : "",
+  ].join("");
+  const inner = `${status}${controls(key, seg, d)}${note.box}${foot ? `<div class="answer-foot">${foot}</div>` : ""}`;
   return `<section class="block answer st-${state}" id="b-${esc(key)}">
-    <div class="block-head"><span class="type">${esc(b.type)}</span>${badge(STATE_TONE[state], STATE_BADGE[state])}
-      <span class="bid">${esc(b.id)}</span></div>
-    <div class="question">${esc(b.question)} ${evidenceChip(b.evidence)}</div>
+    ${stateIcon(state)}
+    <div class="answer-main">
+    <div class="question-row"><div class="question">${esc(b.question)}</div><span class="bid" title="${esc(b.type)}">${esc(b.id)}</span></div>
+    ${b.evidence ? `<div class="answer-ev">${evidenceChip(b.evidence)}</div>` : ""}
     ${b.type === "approve" ? pointerView(key + ":ptr", b, seg.pointer) : ""}
     <fieldset>${inner}</fieldset>
     ${replies(b)}
+    </div>
   </section>`;
 };
 
@@ -191,15 +204,22 @@ export const actions = {
   "queue-checks": ({ key }) => queue(key, [...(draft(key).checks ?? [])]),
   "queue-text": ({ key }) => queue(key, questionValue(draft(key).text ?? queuedText(key) ?? "")),
   unqueue: ({ key }) => queue(key, null),
+  // Requesting changes needs a note saying what to change, so it opens the note box and queues nothing until there is one.
   async approve({ key, el, root }) {
-    const note = draft(key).note ?? findSeg(key).seg?.queued?.note;
+    const d = draft(key);
+    const note = d.note ?? findSeg(key).seg?.queued?.note;
     if (el.dataset.value === "change" && !note?.trim()) {
-      const hint = root.querySelector(`[data-hint="${CSS.escape(key)}"]`);
-      if (hint) hint.textContent = "Say what to change in the note first.";
-      /** @type {HTMLElement | null} */ (root.querySelector(`[data-focus="${CSS.escape(key + ":note")}"]`))?.focus();
-      return false;
+      d.noteOpen = true;
+      d.hint = "Say what to change in the note first.";
+      focusNote(root, key);
+      return;
     }
+    d.hint = undefined;
     await queue(key, el.dataset.value ?? "");
+  },
+  "note-open"({ key, root }) {
+    draft(key).noteOpen = true;
+    focusNote(root, key);
   },
   edit: ({ key }) => void (draft(key).editing = true),
   "cancel-edit": ({ key }) => void (draft(key).editing = false),
@@ -219,7 +239,11 @@ export const inputs = {
     btn.disabled = disabled;
   },
   // A note typed on an answer that is already queued goes to the queue once the typing pauses.
-  note(_el, key) {
+  note(el, key) {
+    // The hint asked for this note, so typing clears it, without a re-render that would move the caret.
+    draft(key).hint = undefined;
+    const hint = el.closest(".block")?.querySelector("[data-hint]");
+    if (hint) hint.textContent = "";
     const seg = findSeg(key).seg;
     const queued = seg?.queued;
     if (!queued) return;

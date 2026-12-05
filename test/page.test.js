@@ -176,9 +176,26 @@ describe("an answer block's states", () => {
     const html = render();
     expect(html).toContain(`<section class="block answer st-queued" id="b-${id}/pick">`);
     const block = between(html, `id="b-${id}/pick"`, "</section>");
-    expect(block).toContain('<span class="badge primary"><span class="dot"></span>Queued</span>');
+    expect(block).toContain('<span class="st-icon st-i-queued" title="Queued" role="img" aria-label="Queued"></span>');
     expect(block).toContain(`class="opt is-selected" data-action="pick" data-key="${id}/pick" data-value="b"`);
     expect(block).toContain('data-action="unqueue"');
+  });
+
+  it("keeps the note box shut until the user opens it or the answer has a note", () => {
+    const pick = () => between(render(), `id="b-${id}/pick"`, "</section>");
+    expect(pick()).toContain(`data-action="note-open" data-key="${id}/pick">Add note</button>`);
+    expect(pick()).not.toContain("<textarea");
+    draft(`${id}/pick`).noteOpen = true;
+    expect(pick()).toContain(`data-field="note" data-key="${id}/pick"`);
+    expect(pick()).not.toContain('data-action="note-open"');
+    draft(`${id}/pick`).noteOpen = false;
+    queue("pick", "a", "because");
+    expect(pick()).toContain(`data-focus="${id}/pick:note">because</textarea>`);
+  });
+
+  it("shows what an approval asked for, from the draft, so a re-render keeps it", () => {
+    draft(`${id}/ship`).hint = "Say what to change in the note first.";
+    expect(between(render(), `id="b-${id}/ship"`, "</section>")).toContain(`data-hint="${id}/ship">Say what to change in the note first.</div>`);
   });
 
   it("starts a checklist with its recommended items, and enables its button only when the picks differ from the queue", () => {

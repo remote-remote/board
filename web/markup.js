@@ -35,9 +35,6 @@ export function turnLine(turn, tag, cls) {
   return `<${tag} class="${cls} turn-${turn.state}"><span class="dot"></span>${esc(text)}</${tag}>`;
 }
 
-/** @param {string} tone @param {string} text */
-export const badge = (tone, text) => `<span class="badge ${tone}"><span class="dot"></span>${esc(text)}</span>`;
-
 /** The agent's replies under a block or a message. @param {{ replies: string[] }} block */
 export function replies(block) {
   if (!block.replies.length) return "";

@@ -2,7 +2,7 @@
 // and the box to message the board's session.
 /** @import { Action, AnswerSegment, InputHandler, ViewSegment, ViewTab } from "./types.d.ts" */
 import { sendMessage } from "./api.js";
-import { isAnsweredRow, STATE_BADGE } from "./blocks/answers.js";
+import { isAnsweredRow, stateIcon } from "./blocks/answers.js";
 import { renderBlock } from "./blocks/index.js";
 import { ago, esc, foldEarlier, replies, turnLine } from "./markup.js";
 import { draft, KEYS, storage, ui } from "./state.js";
@@ -48,7 +48,7 @@ function messagesView(bd) {
       const dk = `${bd.id}/:message/${m.id}`;
       const state = m.acked ? "applied" : "sent";
       return `<details class="block answer answered-row message-row" data-details="${esc(dk)}" ${ui.openDetails.has(dk) ? "open" : ""}>
-        <summary><span class="done-mark ${state}" title="${STATE_BADGE[state]}"></span>
+        <summary>${stateIcon(state)}
           <span class="row-q row-outcome message-q" title="${esc(m.text)}">${esc(m.text)}</span>
           ${m.replies.length ? `<span class="muted row-when">${m.replies.length} ${m.replies.length === 1 ? "reply" : "replies"}</span>` : ""}
           <span class="muted row-when">${state} ${ago(m.sentAt)}</span></summary>
