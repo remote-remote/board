@@ -52,7 +52,7 @@ web/state.js           what the page remembers: the last view, drafts, open rows
 web/api.js             every request the page makes
 web/markup.js, theme.js, types.d.ts, index.html, style.css, tokens.css
 skills/board/SKILL.md  everything an agent needs to write a board
-hooks/hooks.json       the Stop hook
+hooks/hooks.json       the Stop and UserPromptSubmit hooks
 test/                  vitest, one file per seam or feature; fixture/ is a board with every block type
 ```
 
