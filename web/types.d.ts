@@ -1,11 +1,11 @@
 // The page's view of the wire. Every shape comes from src/protocol.ts, so `pnpm typecheck` fails when the page reads
 // a field the server does not send.
 import type { Block } from "../src/blocks/index.ts";
-import type { TimelineItem } from "../src/blocks/work.ts";
+import type { TimelineItem, WorkVerb } from "../src/blocks/work.ts";
 import type { Evidence, Option } from "../src/format/fields.ts";
-import type { View, ViewBoard, ViewMessage, ViewSegment, ViewTab, BlockState, QueueRequest } from "../src/protocol.ts";
+import type { View, ViewBoard, ViewMessage, ViewSegment, ViewTab, BlockState, QueueRequest, WorkRequest } from "../src/protocol.ts";
 
-export type { Block, BlockState, Evidence, Option, QueueRequest, TimelineItem, View, ViewBoard, ViewMessage, ViewSegment, ViewTab };
+export type { Block, BlockState, Evidence, Option, QueueRequest, TimelineItem, View, ViewBoard, ViewMessage, ViewSegment, ViewTab, WorkRequest, WorkVerb };
 
 export type BlockType = Block["type"];
 export type BlockSegment = Extract<ViewSegment, { kind: "block" }>;
@@ -32,6 +32,15 @@ export interface Draft {
   message?: string;
   checks?: Set<string>;
   editing: boolean;
+  /** The text of a work item's open form: a title, note, or reason. */
+  work?: string;
+}
+
+/** One work item's controls on the page: the form open on it, a change in flight, and the last change's error. */
+export interface WorkUi {
+  form?: WorkVerb;
+  busy?: boolean;
+  error?: string;
 }
 
 export interface ActionContext {

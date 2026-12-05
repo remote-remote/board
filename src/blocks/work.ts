@@ -74,6 +74,8 @@ export interface TimelineItem {
   when: string;
   /** "you" for an item the user owns, "retro" for workflow friction, else its repo. */
   tag?: string;
+  /** The `owner:` header as written: user, agent, or retro. */
+  owner?: string;
   /** The hold reason, the result, or the cancel reason. */
   extra?: string;
   held: boolean;
@@ -177,6 +179,7 @@ function toItem(r: Read): TimelineItem {
     title: r.title || r.id,
     when,
     tag: r.fields.owner === "user" ? "you" : r.fields.owner === "retro" ? "retro" : r.fields.repo || undefined,
+    owner: r.fields.owner || undefined,
     extra,
     held,
     ...(r.state === "review" ? prOf(r.fields.pr) : {}),
@@ -272,10 +275,12 @@ export async function runWork(block: Timeline | Cards, baseDir: string, r: Parti
   const items = loaded.data?.timeline?.ok ? loaded.data.timeline.items : [];
   if (!items.some((it) => it.id === r.id)) return { ok: false, status: 409, error: `the block does not show ${r.id}` };
   const [program, ...lead] = block.actions as [string, ...string[]];
-  return new Promise((done) =>
-    execFile(resolve(baseDir, program), [...lead, ...built.args], { cwd: baseDir, timeout: WORK_TIMEOUT_MS }, (e, stdout, stderr) => {
+  return new Promise((done) => {
+    const child = execFile(resolve(baseDir, program), [...lead, ...built.args], { cwd: baseDir, timeout: WORK_TIMEOUT_MS }, (e, stdout, stderr) => {
       if (!e) return done({ ok: true });
       done({ ok: false, status: 422, error: String(stderr).trim() || String(stdout).trim() || e.message });
-    }),
-  );
+    });
+    // `bin/task work add` reads a note from stdin when it is not a terminal. No verb here does, but an open pipe would hang one that did.
+    child.stdin?.end();
+  });
 }

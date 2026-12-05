@@ -40,6 +40,7 @@ beforeEach(() => {
   ui.openDetails.clear();
   ui.closedDetails.clear();
   ui.pickedViews = {};
+  ui.work.clear();
 });
 
 describe("the two halves of a seam", () => {
@@ -109,6 +110,34 @@ describe("a rendered board", () => {
     expect(html).toContain('<span class="tl-usage" title="1200 tokens, ~$1.25 at API prices read 2026-12-03">~$1.25</span>');
     expect(html.match(/class="card card-/g)).toHaveLength(2);
     expect(html).toContain("No live tab: the session is not running.");
+  });
+
+  it("offers changes on queued and active items of a block with actions=, and none on closed or review items", () => {
+    const html = render();
+    const tl = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")).block;
+    const bars = (/** @type {string} */ item) => [...html.matchAll(new RegExp(`data-key="${id}/(\\d+)/${item}" data-action="([\\w-]+)" data-verb="(\\w+)"`, "g"))].map((m) => `${m[1] === String(tl.line) ? "timeline" : "card"} ${m[3]}`);
+    expect(bars("next")).toEqual(["timeline title", "timeline note", "timeline unhold", "timeline owner", "timeline cancel"]);
+    expect(bars("running")).toEqual(["timeline title", "timeline note", "timeline hold", "timeline owner", "timeline requeue", "timeline cancel", "card title", "card note", "card hold", "card owner", "card requeue", "card cancel"]);
+    for (const closed of ["shipped", "dropped", "reviewed"]) expect(bars(closed), closed).toEqual([]);
+    const plain = RENDERERS.timeline({ .../** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")), block: { ...tl, actions: undefined } }, { boardId: id, index: 0, key: "" });
+    expect(plain).not.toContain("wk-btn");
+  });
+
+  it("opens one form per item with its draft, marks the current owner, and shows the last error", () => {
+    render();
+    const tl = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")).block;
+    const key = `${id}/${tl.line}/running`;
+    ui.work.set(key, { form: "hold", error: "task: <lock> held" });
+    draft(key).work = "waiting on review";
+    let html = render();
+    expect(html).toContain(`data-focus="${key}:work">waiting on review</textarea><button type="button" class="wk-btn" data-key="${key}" data-action="work-run" data-verb="hold">Pause</button>`);
+    expect(html).toContain('<p class="wk-error" role="alert">task: &lt;lock&gt; held</p>');
+    ui.work.set(key, { form: "owner" });
+    html = render();
+    expect(html).toContain('<span class="wk-current">agent</span>');
+    expect(html).toContain(`data-verb="owner" data-owner="user">you</button>`);
+    ui.work.set(key, { form: "note", busy: true });
+    expect(between(render(), `data-key="${key}"`, "</div></div>")).toMatch(/disabled/);
   });
 
   it("escapes what a board and its files hold", () => {

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for `bin/task work` on the fixture board, so a click in the page check changes nothing on disk.
+echo "work-stub: $*" >&2
+exit 1

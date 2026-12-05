@@ -61,10 +61,10 @@ flowchart LR
 ```html path=mock.html title="Mockup from a file"
 ```
 
-```timeline path=work title="Work"
+```timeline path=work title="Work" actions=work-stub
 ```
 
-```cards path=work title="Running"
+```cards path=work title="Running" actions=work-stub
 ```
 
 ```reply to=000000
