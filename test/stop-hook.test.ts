@@ -96,7 +96,7 @@ describe("board stop-hook", () => {
 
 function promptHook(input: unknown) {
   const r = spawnSync("node", ["--no-warnings", cli, "prompt-hook"], {
-    input: JSON.stringify(input),
+    input: typeof input === "string" ? input : JSON.stringify(input),
     encoding: "utf8",
     env: { ...process.env, BOARD_HOME: home, BOARD_SESSION: "", CLAUDE_CODE_SESSION_ID: "" },
   });
@@ -120,7 +120,8 @@ describe("a session's turn", () => {
   it("ignores prompt hook input that is not JSON or names no session", () => {
     post();
     expect(promptHook({})).toMatchObject({ status: 0, out: "" });
-    expect(readTurn("s1")).toBeUndefined();
+    expect(promptHook("not json")).toMatchObject({ status: 0, out: "", err: "" });
+    expect(existsSync(join(home, "turns"))).toBe(false);
   });
 
   it("is waiting once the Stop hook lets the turn end", () => {
