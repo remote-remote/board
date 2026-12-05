@@ -210,13 +210,15 @@ describe("an answer block's states", () => {
     expect(between(render(), `id="b-${id}/why"`, "</section>")).toContain(">Queue answer</button>");
   });
 
-  it("folds a sent answer into the sidebar, then to its outcome once applied, and opens it again to change", () => {
+  it("folds a sent answer to one row in place, then to its outcome once applied, and opens it again to change", () => {
     queue("pick", "a", "sure");
     render();
     send();
     const sent = render();
     expect(sent).toContain(`<details class="block answer answered-row st-sent" id="b-${id}/pick"`);
-    expect(sent.indexOf('<aside class="board-aside"')).toBeLessThan(sent.indexOf(`id="b-${id}/pick"`));
+    // It folds where it stands: after the view tabs, before the block that follows it in the file.
+    expect(sent).not.toContain("<aside");
+    expect(sent.indexOf(`id="b-${id}/pick"`)).toBeLessThan(sent.indexOf(`id="b-${id}/set"`));
     expect(sent).toContain('<span class="row-a" title="Option A">Option A</span>');
     expect(sent).toContain('<div class="muted">Note: sure</div>');
     expect(sent).toContain(`data-value="Answers">Answers<span class="tab-count" title="3 waiting on you">3</span>`);
@@ -234,8 +236,8 @@ describe("an answer block's states", () => {
     sendMessage({ id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" }, "Add a rollback step");
     draft(`${id}/:message`).message = "half typed";
     const html = render();
-    expect(html).toContain('<h3>Your messages <span class="muted">1</span></h3>');
-    expect(html).toContain('class="row-q row-outcome message-q" title="Add a rollback step">Add a rollback step</span>');
+    expect(html).toContain('<h3>Messages <span class="muted">1</span></h3>');
+    expect(html).toContain('<span class="st-icon st-i-sent" title="Sent" role="img" aria-label="Sent"></span><span class="who">you</span><span class="message-q message-text">Add a rollback step</span>');
     expect(html).toContain(`data-focus="${id}/:message">half typed</textarea>`);
     expect(html).toContain(`data-action="send-message" data-key="${id}/:message" >Send</button>`);
   });
@@ -327,11 +329,9 @@ describe("the tab bar", () => {
   });
 });
 
-describe("the sidebar's fold", () => {
-  /** The ids of the rows a part of the page shows, in order. */
-  const shown = (/** @type {string} */ html, /** @type {RegExp} */ re) => [...html.matchAll(re)].map((m) => m[1]);
-  const messageIds = /data-details="[^"]+\/:message\/(?!earlier")([^"]+)"/g;
-  const answeredIds = /id="b-[^"]+\/([^"]+)" data-details="[^"]+:answered"/g;
+describe("the folds of older rows", () => {
+  /** The ids of the messages a part of the page shows, in order. */
+  const shown = (/** @type {string} */ html) => [...html.matchAll(/data-message="([^"]+)"/g)].map((m) => m[1]);
 
   /** Seven sent messages, a minute apart, oldest first. */
   function sendSeven() {
@@ -339,52 +339,35 @@ describe("the sidebar's fold", () => {
     return Array.from({ length: 7 }, (_, i) => sendMessage(entry, `m${i + 1}`).id);
   }
 
-  /** The fixture's tab with seven answered copies of its decision, answered a minute apart in an order unlike the file's. */
-  function answeredTab() {
-    render();
-    const base = segOf("pick");
-    const order = [3, 0, 6, 1, 5, 2, 4];
-    const segs = order.map((n) => /** @type {AnswerSegment} */ ({
-      ...base,
-      state: "sent",
-      block: { ...base.block, id: `a${n}` },
-      answer: { id: `x${n}`, board: id, block: `a${n}`, value: "a", note: "", hash: base.block.hash, sentAt: new Date(Date.UTC(2026, 11, 4, 9, n)).toISOString(), acked: false },
-    }));
-    return /** @type {ViewTab} */ ({ ...tab(), segments: segs });
-  }
-
   beforeEach(render);
 
-  it("shows the newest five messages first, and folds the rest behind 'N earlier'", () => {
+  // The stylesheet shows the thread's rows in reverse, so the newest, written first, sits next to the message box.
+  it("writes the newest five messages first, and folds the rest, oldest first, behind 'N earlier'", () => {
     const ids = sendSeven();
     const html = render();
-    expect(html).toContain('<h3>Your messages <span class="muted">7</span></h3>');
-    const fold = between(html, `data-details="${id}/:message/earlier"`, "</aside>");
+    expect(html).toContain('<h3>Messages <span class="muted">7</span></h3>');
+    const fold = between(html, `data-details="${id}/:message/earlier"`, "</section>");
     expect(fold).toContain('<span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span>');
-    expect(shown(html, messageIds)).toEqual([...ids].reverse());
-    expect(shown(fold, messageIds)).toEqual([ids[1], ids[0]]);
+    expect(shown(html)).toEqual([ids[6], ids[5], ids[4], ids[3], ids[2], ids[0], ids[1]]);
+    expect(shown(fold)).toEqual([ids[0], ids[1]]);
   });
 
   it("keeps the fold open across renders once the user opens it", () => {
     sendSeven();
-    expect(render()).toContain(`<details class="fold aside-earlier" data-details="${id}/:message/earlier" >`);
+    expect(render()).toContain(`<details class="fold thread-earlier" data-details="${id}/:message/earlier" >`);
     ui.openDetails.add(`${id}/:message/earlier`);
-    expect(render()).toContain(`<details class="fold aside-earlier" data-details="${id}/:message/earlier" open>`);
+    expect(render()).toContain(`<details class="fold thread-earlier" data-details="${id}/:message/earlier" open>`);
   });
 
-  it("folds nothing while a list holds five or fewer", () => {
+  it("folds nothing while the thread holds five or fewer", () => {
     const entry = { id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" };
     for (let i = 0; i < 5; i++) sendMessage(entry, `m${i}`);
     expect(render()).not.toContain("earlier");
   });
 
-  it("orders answered blocks newest first by when they were sent, and folds the oldest", () => {
-    const html = boardView(answeredTab());
-    expect(html).toContain('<h3>Answered <span class="muted">7</span></h3>');
-    expect(shown(html, answeredIds)).toEqual(["a6", "a5", "a4", "a3", "a2", "a1", "a0"]);
-    const fold = between(html, `data-details="${id}/:answered/earlier"`, "<h3>");
-    expect(fold).toContain('<span class="fold-shut">2 earlier</span>');
-    expect(shown(fold, answeredIds)).toEqual(["a1", "a0"]);
+  it("puts the agent's replies under the message they answer", () => {
+    const seg = /** @type {ViewTab} */ ({ ...tab(), messages: [{ id: "m1", text: "Why?", sentAt: new Date().toISOString(), acked: true, replies: ["Because."] }] });
+    expect(between(boardView(seg), 'data-message="m1"', "</section>")).toContain('<div class="reply"><span class="who">agent</span> Because.</div>');
   });
 
   it("folds a timeline's earlier closed items with the same toggle", () => {

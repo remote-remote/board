@@ -137,8 +137,8 @@ function answeredRow(key, seg) {
     </div></details>`;
 }
 
-/** Whether an answer block shows folded, in the board's sidebar: it is sent or applied, and the user is not changing it. @param {string} boardId @param {AnswerSegment} seg */
-export const isAnsweredRow = (boardId, seg) => (seg.state === "sent" || seg.state === "applied") && !draft(`${boardId}/${seg.block.id}`).editing;
+/** Whether an answer block shows folded to one row: it is sent or applied, and the user is not changing it. @param {string} boardId @param {AnswerSegment} seg */
+const isAnsweredRow = (boardId, seg) => (seg.state === "sent" || seg.state === "applied") && !draft(`${boardId}/${seg.block.id}`).editing;
 
 /** @type {Renderer<"decision" | "checklist" | "question" | "approve">} */
 export const answer = (seg, at) => {

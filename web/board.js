@@ -1,20 +1,14 @@
-// One board's tab panel: its head, its blocks laid out in views, the sidebar of answered blocks and sent messages,
-// and the box to message the board's session.
-/** @import { Action, AnswerSegment, InputHandler, ViewSegment, ViewTab } from "./types.d.ts" */
+// One board's tab panel: its head, its blocks laid out in views, and at its foot the thread of messages the user sent
+// with the box to send another.
+/** @import { Action, InputHandler, ViewTab } from "./types.d.ts" */
 import { sendMessage } from "./api.js";
-import { isAnsweredRow, stateIcon } from "./blocks/answers.js";
+import { stateIcon } from "./blocks/answers.js";
 import { renderBlock } from "./blocks/index.js";
 import { ago, esc, foldEarlier, replies, turnLine } from "./markup.js";
 import { draft, KEYS, storage, ui } from "./state.js";
 
-// The sidebar shows the newest answers and messages; older ones fold behind a toggle, as a timeline's do.
-const ASIDE_RECENT = 5;
-
-/** Newest-first rows with all past the first few folded. @param {string} key @param {string[]} rows */
-const foldOld = (key, rows) => rows.slice(0, ASIDE_RECENT).join("") + (rows.length > ASIDE_RECENT ? foldEarlier(key, rows.slice(ASIDE_RECENT), "aside-earlier") : "");
-
-/** @param {ViewSegment} seg @returns {seg is AnswerSegment} */
-const isAnswer = (seg) => seg.kind === "block" && seg.state !== undefined;
+// The thread shows the newest messages; older ones fold behind a toggle, as a work list's closed items do.
+const THREAD_RECENT = 5;
 
 /** Lays out a board's segments: what comes before its first view marker shows on every view, and each view runs to the next marker. The view tabs go in the board's head. @param {ViewTab} bd @param {string[]} parts @returns {{ bar: string, body: string }} */
 function viewsBody(bd, parts) {
@@ -37,28 +31,31 @@ function viewsBody(bd, parts) {
   return { bar, body: parts.slice(0, marks[0].at).join("") + sections.join("") };
 }
 
-/** Messages the user sent from this tab, newest first and folded like answered blocks, then the box to send another. @param {ViewTab} bd */
+/**
+ * The messages the user sent from this tab, each with the agent's replies under it, then the box to send another.
+ * The thread reads oldest to newest, so the latest sits next to the box. Its rows are written newest first and the
+ * stylesheet reverses them, which also keeps the thread scrolled to its end. Older messages fold at its top.
+ * @param {ViewTab} bd
+ */
 function messagesView(bd) {
   const key = `${bd.id}/:message`;
   const d = draft(key);
   // Messages arrive in the order they were sent, and two sent in one millisecond tie on sentAt.
-  const rows = [...bd.messages]
-    .reverse()
-    .map((m) => {
-      const dk = `${bd.id}/:message/${m.id}`;
-      const state = m.acked ? "applied" : "sent";
-      return `<details class="block answer answered-row message-row" data-details="${esc(dk)}" ${ui.openDetails.has(dk) ? "open" : ""}>
-        <summary>${stateIcon(state)}
-          <span class="row-q row-outcome message-q" title="${esc(m.text)}">${esc(m.text)}</span>
-          ${m.replies.length ? `<span class="muted row-when">${m.replies.length} ${m.replies.length === 1 ? "reply" : "replies"}</span>` : ""}
-          <span class="muted row-when">${state} ${ago(m.sentAt)}</span></summary>
-        <div class="row-body"><div class="row-full-a message-text">${esc(m.text)}</div>${replies(m)}</div></details>`;
-    });
-  return { rows: foldOld(`${bd.id}/:message/earlier`, rows), composer: `
+  const rows = bd.messages.map((m) => {
+    const state = m.acked ? "applied" : "sent";
+    return `<div class="message-row" data-message="${esc(m.id)}">
+        <div class="message-line">${stateIcon(state)}<span class="who">you</span><span class="message-q message-text">${esc(m.text)}</span><span class="muted row-when">${state} ${ago(m.sentAt)}</span></div>${replies(m)}</div>`;
+  });
+  const recent = rows.slice(-THREAD_RECENT).reverse().join("");
+  const earlier = rows.length > THREAD_RECENT ? foldEarlier(`${key}/earlier`, rows.slice(0, -THREAD_RECENT), "thread-earlier") : "";
+  const thread = rows.length
+    ? `<section class="thread" aria-label="Your messages"><h3>Messages <span class="muted">${rows.length}</span></h3><div class="thread-rows" data-scroll="${esc(bd.id)}/thread">${recent}${earlier}</div></section>`
+    : "";
+  return `${thread}
     <div class="composer">
       <textarea class="message-box" rows="1" placeholder="Message the agent about this board" data-field="message" data-key="${esc(key)}" data-focus="${esc(key)}">${esc(d.message ?? "")}</textarea>
       <button class="btn primary sm" data-action="send-message" data-key="${esc(key)}" ${d.message?.trim() ? "" : "disabled"}>Send</button>
-    </div>` };
+    </div>`;
 }
 
 /** @param {ViewTab} bd */
@@ -66,27 +63,17 @@ export function boardView(bd) {
   const issues = bd.issues.length
     ? `<div class="banner err">The board file has problems the agent must fix: <ul>${bd.issues.map((i) => `<li>line ${i.line}: ${esc(i.message)}</li>`).join("")}</ul></div>`
     : "";
-  // Answered blocks leave the flow for the sidebar, so the main column holds only what still needs the user.
-  /** @type {{ html: string, at: string }[]} */
-  const aside = [];
+  // An answered block folds to one row where it stands, so a board reads in the order its agent wrote it.
   const parts = bd.missing
     ? []
     : bd.segments.map((seg, i) => {
         if (seg.kind === "prose") return `<div class="prose">${seg.html}</div>`;
-        const html = renderBlock(seg, { boardId: bd.id, index: i, key: `${bd.id}/${seg.block.id ?? "#" + i}` });
-        if (!isAnswer(seg) || !isAnsweredRow(bd.id, seg)) return html;
-        aside.push({ html, at: seg.answer?.sentAt ?? "" });
-        return "";
+        return renderBlock(seg, { boardId: bd.id, index: i, key: `${bd.id}/${seg.block.id ?? "#" + i}` });
       });
   const views = bd.missing ? { bar: "", body: `<p class="muted">The board file is gone: ${esc(bd.file)}</p>` } : viewsBody(bd, parts);
-  const msgs = messagesView(bd);
-  const newest = aside.sort((a, b) => b.at.localeCompare(a.at)).map((a) => a.html);
-  const answered = aside.length ? `<h3>Answered <span class="muted">${aside.length}</span></h3>${foldOld(`${bd.id}/:answered/earlier`, newest)}` : "";
-  const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
-  const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
-  return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === ui.selected ? "" : "hidden"}>
+  return `<article class="board" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === ui.selected ? "" : "hidden"}>
     <header class="board-head"><div class="board-title" title="${esc(bd.file)} · posted ${ago(bd.registeredAt)}">${esc(bd.title)}</div>${turnLine(bd.turn, "div", "board-turn")}${bd.headline ? `<div class="board-headline" title="${esc(bd.headline)}">${esc(bd.headline)}</div>` : ""}${views.bar}</header>
-    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${views.body}</div>${side}</div>${msgs.composer}</article>`;
+    <div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${views.body}</div>${messagesView(bd)}</article>`;
 }
 
 /** @type {Record<string, Action>} */
