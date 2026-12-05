@@ -296,9 +296,12 @@ a.tl-title:hover { text-decoration: underline; }
 /* Cards: running work, one card per active or review item. */
 .cards figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
-.card { padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); }
+/* A card's one blue is its state badge, muted below --primary so a grid of active cards stays quiet. Both pairs are 6:1. */
+.card { --card-blue: #3d5a99; --card-blue-soft: #eef2f9; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+[data-theme="dark"] .card { --card-blue: #8fa8d8; --card-blue-soft: #1f2635; }
 .card-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-weight: 600; }
-.card-state { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); font-size: 11px; line-height: 16px; font-weight: 500; }
+.card a.tl-title { color: var(--ink); }
+.card-state { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--card-blue-soft); color: var(--card-blue); font-size: 11px; line-height: 16px; font-weight: 500; }
 .card-review .card-state { background: var(--success-soft); color: var(--success); }
 .card-held .card-state { background: var(--warning-soft); color: var(--warning); }
 .card-meta { margin-top: 2px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
@@ -309,6 +312,7 @@ a.tl-title:hover { text-decoration: underline; }
 .board-turn { margin: 0 0 4px; }
 .card-turn { margin: var(--space-2) 0 0; }
 .board-turn .dot, .card-turn .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--primary); }
+.card-turn .dot { background: var(--card-blue); }
 .turn-waiting { color: var(--warning); }
 .turn-waiting .dot { background: var(--warning); }
 .card-extra { margin: var(--space-1) 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
