@@ -156,6 +156,15 @@ describe("a session's turn", () => {
     expect(readTurn("s1")).toMatchObject({ state: "working" });
   });
 
+  it("keeps its start when board wait delivers during a turn that is already working", () => {
+    const entry = post();
+    setTurn("s1", "working");
+    const before = readTurn("s1");
+    sendMessage(entry, "hello");
+    spawnSync("node", ["--no-warnings", cli, "wait", "--session", "s1", "--timeout", "1s"], { env: { ...process.env, BOARD_HOME: home } });
+    expect(readTurn("s1")).toEqual(before);
+  });
+
   it("is left alone by a board wait that times out", () => {
     post();
     setTurn("s1", "waiting");
