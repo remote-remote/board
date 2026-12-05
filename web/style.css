@@ -307,6 +307,9 @@ a.tl-title:hover { text-decoration: underline; }
 .card-extra { margin: var(--space-1) 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 /* Work item controls, on an opened timeline row and on a card, when the block names actions=. */
 .wk { margin-top: var(--space-2); }
+.tl-row > summary[draggable="true"] { cursor: grab; }
+.tl-row > summary.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
+.tl-row > summary.drop-after { box-shadow: inset 0 -2px 0 var(--primary); }
 .wk-bar, .wk-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .wk-form { margin-top: var(--space-1); }
 .wk-form textarea { flex: 1 1 220px; min-width: 0; resize: none; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; line-height: 18px; }

@@ -1,15 +1,71 @@
 // The `timeline` and `cards` blocks, which show a directory of work items. The server's half is src/blocks/work.ts.
 // A block with `actions=` gets controls on its queued and active items. Each runs one verb through the server, which
 // runs the block's program. The page shows the result when the server pushes the new view.
-/** @import { Action, BlockOf, Renderer, TimelineItem, WorkUi, WorkVerb } from "../types.d.ts" */
+/** @import { Action, BlockOf, Renderer, TimelineItem, WorkRequest, WorkUi, WorkVerb } from "../types.d.ts" */
 import { runWork } from "../api.js";
 import { esc, foldEarlier, replies } from "../markup.js";
 import { draft, liveTabNamed, ui } from "../state.js";
 
 /** @type {() => void} */
 let rerender = () => {};
-/** A change finishes after its click has rendered, so it renders again itself. @param {() => void} render */
-export const initWork = (render) => void (rerender = render);
+
+/** Sends one change, marking the item busy while it runs. A change finishes after its click has rendered, so it renders again itself. @param {string} key @param {Omit<WorkRequest, "board" | "line" | "id">} request */
+function change(key, request) {
+  const [board, line, id] = key.split("/");
+  const w = workUi(key);
+  w.busy = true;
+  w.error = undefined;
+  void runWork({ board, line: Number(line), id, ...request }).then((error) => {
+    w.busy = false;
+    w.error = error;
+    if (!error) (w.form = undefined), (draft(key).work = undefined);
+    rerender();
+  });
+}
+
+/**
+ * Keeps the render, and wires dragging a queued row onto another queued row of the same block: the upper half of
+ * the row it lands on puts it before that row, the lower half after.
+ * @param {HTMLElement} root @param {() => void} render
+ */
+export function initWork(root, render) {
+  rerender = render;
+  /** @type {string | null} */
+  let dragging = null;
+  const rowOf = (/** @type {Event} */ e) => /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.("[data-drag]"));
+  const block = (/** @type {string} */ key) => key.slice(0, key.lastIndexOf("/"));
+  /** The row a drop would land on, and on which side, or nothing when the drag cannot land there. @param {DragEvent} e */
+  const landing = (e) => {
+    const row = rowOf(e);
+    const key = row?.dataset.drag;
+    if (!dragging || !row || !key || key === dragging || block(key) !== block(dragging)) return undefined;
+    const box = row.getBoundingClientRect();
+    return { row, id: key.slice(key.lastIndexOf("/") + 1), where: /** @type {"before" | "after"} */ (e.clientY < box.top + box.height / 2 ? "before" : "after") };
+  };
+  const clear = () => root.querySelectorAll(".drop-before, .drop-after").forEach((r) => r.classList.remove("drop-before", "drop-after"));
+  root.addEventListener("dragstart", (e) => {
+    dragging = rowOf(e)?.dataset.drag ?? null;
+    if (dragging && e.dataTransfer) (e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/plain", dragging);
+  });
+  root.addEventListener("dragover", (e) => {
+    const at = landing(e);
+    clear();
+    if (!at) return;
+    e.preventDefault();
+    at.row.classList.add(`drop-${at.where}`);
+  });
+  root.addEventListener("dragend", () => ((dragging = null), clear()));
+  root.addEventListener("drop", (e) => {
+    const at = landing(e);
+    const key = dragging;
+    clear();
+    dragging = null;
+    if (!at || !key) return;
+    e.preventDefault();
+    change(key, { verb: "move", where: at.where, other: at.id });
+    rerender();
+  });
+}
 
 /** The verbs that open a form first: the button's label, the text box's placeholder, and the submit label. @type {Partial<Record<WorkVerb, [string, string, string]>>} */
 const FORMS = {
@@ -80,18 +136,8 @@ export const actions = {
     w.error = undefined;
   },
   "work-run"({ key, el }) {
-    const [board, line, id] = key.split("/");
     const verb = /** @type {WorkVerb} */ (el.dataset.verb);
-    const text = verb === "owner" ? el.dataset.owner : FORMS[verb] ? (draft(key).work ?? "") : undefined;
-    const w = workUi(key);
-    w.busy = true;
-    w.error = undefined;
-    void runWork({ board, line: Number(line), verb, id, text }).then((error) => {
-      w.busy = false;
-      w.error = error;
-      if (!error) (w.form = undefined), (draft(key).work = undefined);
-      rerender();
-    });
+    change(key, { verb, text: verb === "owner" ? el.dataset.owner : FORMS[verb] ? (draft(key).work ?? "") : undefined });
   },
 };
 
@@ -120,12 +166,15 @@ function usageLabel(it, cls) {
   return `<span class="${cls}${u.partial ? " partial" : ""}" title="${esc(u.line)}">${esc(u.partial && u.label !== u.line ? `${u.label}, partial` : u.label)}</span>`;
 }
 
-/** @param {string} key @param {TimelineItem} it @param {string} [extra] The item's controls. */
-function timelineRow(key, it, extra = "") {
+/**
+ * @param {string} key @param {TimelineItem} it @param {string} [extra] The item's controls.
+ * @param {string} [drag] On a queued row the user may drag, its item's `<board>/<block line>/<id>`.
+ */
+function timelineRow(key, it, extra = "", drag = "") {
   const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
   const k = `${key}/${it.state}/${it.id}`;
   return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${ui.openDetails.has(k) ? "open" : ""}>
-    <summary><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${usageLabel(it, "tl-usage")}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
+    <summary${drag ? ` draggable="true" data-drag="${esc(drag)}" title="Drag to reorder the queue"` : ""}><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${usageLabel(it, "tl-usage")}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
     <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${it.usage ? `<p class="tl-usage-line">Usage: ${esc(it.usage.line)}</p>` : ""}${paras}${extra}</div></details>`;
 }
 
@@ -139,7 +188,8 @@ export const timeline = (seg, at) => {
   const closed = t.items.filter((it) => it.state === "done" || it.state === "cancelled").length;
   const fold = Math.max(0, closed - TIMELINE_RECENT);
   const earlier = fold ? foldEarlier(`${key}/earlier`, t.items.slice(0, fold).map((it) => timelineRow(key, it)), "tl-earlier", `<span class="tl-dot"></span>`) : "";
-  const rows = t.items.slice(fold).map((it) => timelineRow(key, it, controls(b, at.boardId, it))).join("");
+  const drag = (/** @type {TimelineItem} */ it) => (b.actions && it.state === "queued" ? `${at.boardId}/${b.line}/${it.id}` : "");
+  const rows = t.items.slice(fold).map((it) => timelineRow(key, it, controls(b, at.boardId, it), drag(it))).join("");
   const body = t.items.length ? `<div class="tl-rail">${earlier}${rows}</div>` : `<p class="muted">No items yet.</p>`;
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
 };

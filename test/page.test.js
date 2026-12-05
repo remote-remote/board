@@ -123,6 +123,14 @@ describe("a rendered board", () => {
     expect(plain).not.toContain("wk-btn");
   });
 
+  it("lets the user drag only queued rows, and only on a block with actions=", () => {
+    const html = render();
+    const tl = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline"));
+    expect([...html.matchAll(/draggable="true" data-drag="([^"]+)"/g)].map((m) => m[1])).toEqual([`${id}/${tl.block.line}/next`]);
+    const plain = RENDERERS.timeline({ ...tl, block: { ...tl.block, actions: undefined } }, { boardId: id, index: 0, key: "" });
+    expect(plain).not.toContain("draggable");
+  });
+
   it("opens one form per item with its draft, marks the current owner, and shows the last error", () => {
     render();
     const tl = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")).block;

@@ -132,7 +132,7 @@ document.addEventListener("keydown", async (e) => {
 });
 
 initFrames(render);
-initWork(render);
+initWork(root, render);
 copy.initCopy(render);
 initTabs(tabBar, render);
 initTheme(el("theme"), render);

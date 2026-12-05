@@ -22,7 +22,7 @@ Board is a local decision board. An agent session writes a markdown file with ty
 | HTTP and live-update protocol | The page in `web/`, the CLI | `src/protocol.ts` names every route and shape. `src/server/index.ts` implements them. `src/view.ts` builds the view. `web/api.js` is the page's side, and `web/types.d.ts` gives the page the protocol's types. | `protocol`, `loop`, `page` |
 | Restart when the code differs | Every `board ask`, every open page | `src/version.ts`, `ensureServer` in `src/cli/server-control.ts`, `connect` in `web/api.js` | `server-version` |
 | Plugin: skill, Stop hook, `bin/board` on PATH | Claude Code. Sessions read these straight from the installed checkout. | `.claude-plugin/`, `skills/board/SKILL.md`, `hooks/hooks.json`, `bin/board` | `stop-hook` |
-| Work item directory (`timeline` and `cards` blocks) | The mailroom's `state/work`, which board only reads | `src/blocks/work.ts` | `timeline` |
+| Work item directory (`timeline` and `cards` blocks) | The mailroom's `state/work`, which board reads, and changes only by running the program a block's `actions=` names (`bin/task work`) | `src/blocks/work.ts` reads and runs, `web/blocks/work.js` holds the controls | `timeline`, `protocol`, `page` |
 | Look | The user | `web/tokens.css` (the Agent Board design system's tokens), `web/style.css` | none |
 
 ## Layout

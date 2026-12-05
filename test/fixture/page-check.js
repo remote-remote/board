@@ -148,6 +148,25 @@
   $("summary", fold()).click();
   await wait();
 
+  // Work item controls. The fixture's actions= names a stub that fails and prints its arguments, so nothing changes on disk.
+  view("Shown").click();
+  await wait();
+  const next = () => $('.timeline summary[data-drag$="/next"]', board())?.closest("details");
+  check("a queued row of a block with actions= can be dragged", !!next());
+  next().open = true;
+  await wait();
+  $('[data-action="work-run"][data-verb="unhold"]', next()).click();
+  check("a failed change shows the program's error on its item", await until(() => $(".wk-error", next())?.textContent === "work-stub: unhold next"));
+  check("the control is usable again after the change fails", !$('[data-verb="unhold"]', next()).disabled);
+  $('[data-action="work-open"][data-verb="title"]', next()).click();
+  await wait();
+  const titleBox = $("textarea[data-field=work]", next());
+  check("Rename opens a box holding the title, focused", titleBox?.value === $(".tl-title", next()).textContent && document.activeElement === titleBox);
+  $('[data-action="work-close"]', next()).click();
+  await wait();
+  check("Close shuts the form and clears the error", !$(".wk-form", next()) && !$(".wk-error", next()));
+  next().open = false;
+
   check("no block failed to draw", $$(".ptr-err", board()).length === 0);
   check("nothing unfilled reached the page", !/undefined|\[object Object\]|NaN/.test(board().textContent));
   return { failed, passed };
