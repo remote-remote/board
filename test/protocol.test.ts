@@ -42,7 +42,7 @@ function question(name = "board.md", session = "s1") {
  * and fails, printing to stderr, when an argument is `boom`.
  */
 function workBoard(session = "s1") {
-  for (const [state, name] of [["queued", "010-a.md"], ["queued", "020-b.md"], ["active", "c.md"]]) {
+  for (const [state, name] of [["queued", "010-a.md"], ["queued", "020-b.md"], ["active", "c.md"], ["done", "d.md"], ["review", "r.md"]]) {
     mkdirSync(join(dir, "work", state), { recursive: true });
     writeFileSync(join(dir, "work", state, name), "# Item\n");
   }
@@ -137,11 +137,15 @@ describe("the work route", () => {
     expect((await work(body)).status).toBe(200);
   });
 
-  it("refuses an item the block does not show, a line with no work block, a bad request, and a block with no actions=", async () => {
+  it("refuses an item the block does not show, a closed or review item, a line with no work block, a bad request, and a block with no actions=", async () => {
     const { entry, line } = workBoard();
     const res = await work({ board: entry.id, line, verb: "unhold", id: "zz" });
     expect([res.status, await res.json()]).toEqual([409, { error: "the block does not show zz" }]);
     expect((await work({ board: entry.id, line: 1, verb: "unhold", id: "c" })).status).toBe(409);
+    for (const id of ["d", "r"]) {
+      const res = await work({ board: entry.id, line, verb: "title", id, text: "renamed" });
+      expect([res.status, await res.json()]).toEqual([409, { error: `${id} is not queued or active` }]);
+    }
     for (const [id, other] of [["a", "zz"], ["a", "c"], ["c", "a"]]) {
       const res = await work({ board: entry.id, line, verb: "move", id, where: "before", other });
       expect([res.status, await res.json()]).toEqual([409, { error: "move takes two queued items the block shows" }]);

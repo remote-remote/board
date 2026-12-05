@@ -262,7 +262,7 @@ const WORK_TIMEOUT_MS = 15_000;
 export type WorkResult = { ok: true } | { ok: false; status: number; error: string };
 
 /**
- * Runs one request against a `timeline` or `cards` block: only on an item the block shows, and only through the
+ * Runs one request against a `timeline` or `cards` block: only on a queued or active item the block shows, and only through the
  * program its `actions=` names, with no shell. A failed run answers with what the program printed.
  */
 export async function runWork(block: Timeline | Cards, baseDir: string, r: Partial<WorkRequest>): Promise<WorkResult> {
@@ -272,7 +272,10 @@ export async function runWork(block: Timeline | Cards, baseDir: string, r: Parti
   const loaded = loadItems(block, { baseDir });
   if (loaded.error) return { ok: false, status: 409, error: loaded.error };
   const items = loaded.data?.timeline?.ok ? loaded.data.timeline.items : [];
-  if (!items.some((it) => it.id === r.id)) return { ok: false, status: 409, error: `the block does not show ${r.id}` };
+  const item = items.find((it) => it.id === r.id);
+  if (!item) return { ok: false, status: 409, error: `the block does not show ${r.id}` };
+  // As on the page: closed and review items take no action. A paused item is still queued or active.
+  if (item.state !== "queued" && item.state !== "active") return { ok: false, status: 409, error: `${r.id} is not queued or active` };
   const queued = (id?: string) => items.some((it) => it.id === id && it.state === "queued");
   if (r.verb === "move" && !(queued(r.id) && queued(r.other))) return { ok: false, status: 409, error: "move takes two queued items the block shows" };
   const [program, ...lead] = block.actions as [string, ...string[]];
