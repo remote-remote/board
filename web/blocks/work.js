@@ -1,5 +1,5 @@
 // The `timeline` and `cards` blocks, which show a directory of work items. The server's half is src/blocks/work.ts.
-// A block with `actions=` gets controls on its queued and active items. Each runs one verb through the server, which
+// A block with `actions=` gets a ⋯ menu on its queued and active items. Each item runs one verb through the server, which
 // runs the block's program. The page shows the result when the server pushes the new view.
 /** @import { Action, BlockOf, Renderer, TimelineItem, WorkRequest, WorkUi, WorkVerb } from "../types.d.ts" */
 import { runWork } from "../api.js";
@@ -35,6 +35,13 @@ function change(key, request, row) {
  */
 export function initWork(root, render) {
   rerender = render;
+  // A click anywhere but inside a menu, or Escape, closes the open menu.
+  document.addEventListener("click", (e) => {
+    if (!(/** @type {HTMLElement} */ (e.target).closest?.(".wk-more")) && closeMenus()) rerender();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && closeMenus()) rerender();
+  });
   /** @type {string | null} */
   let dragging = null;
   const rowOf = (/** @type {Event} */ e) => /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest?.("[data-drag]"));
@@ -73,7 +80,14 @@ export function initWork(root, render) {
   });
 }
 
-/** The verbs that open a form first: the button's label, the text box's placeholder, and the submit label. @type {Partial<Record<WorkVerb, [string, string, string]>>} */
+/** Closes every open menu, and says whether one was open. */
+function closeMenus() {
+  let was = false;
+  for (const w of ui.work.values()) if (w.menu) (w.menu = false), (was = true);
+  return was;
+}
+
+/** The verbs that open a form first: the menu item's label, the text box's placeholder, and the submit label. @type {Partial<Record<WorkVerb, [string, string, string]>>} */
 const FORMS = {
   title: ["Rename", "New title", "Rename"],
   note: ["Note", "Added to the item's note, dated", "Add note"],
@@ -89,27 +103,47 @@ const workUi = (key) => {
   return w;
 };
 
+/** The key of an item the user may change, or nothing. @param {BlockOf<"timeline" | "cards">} b @param {string} boardId @param {TimelineItem} it */
+const changeable = (b, boardId, it) => (b.actions && (it.state === "queued" || it.state === "active") ? `${boardId}/${b.line}/${it.id}` : "");
+
 /**
- * The controls of one item: a row of buttons, the form one of them opened, and the last change's error.
+ * The ⋯ button of one item, and its menu of changes while open.
  * @param {BlockOf<"timeline" | "cards">} b @param {string} boardId @param {TimelineItem} it
  */
-function controls(b, boardId, it) {
-  if (!b.actions || (it.state !== "queued" && it.state !== "active")) return "";
-  const key = `${boardId}/${b.line}/${it.id}`;
+function menu(b, boardId, it) {
+  const key = changeable(b, boardId, it);
+  if (!key) return "";
   /** @type {WorkUi} */
   const w = ui.work.get(key) ?? {};
-  const button = (/** @type {string} */ label, /** @type {string} */ attrs, on = false) =>
-    `<button type="button" class="wk-btn${on ? " is-on" : ""}" data-key="${esc(key)}" ${attrs}${w.busy ? " disabled" : ""}>${esc(label)}</button>`;
-  const open = (/** @type {WorkVerb} */ verb, /** @type {string} */ label) => button(label, `data-action="work-open" data-verb="${verb}"${verb === "title" ? ` data-title="${esc(it.title)}"` : ""}`, w.form === verb);
-  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, extra = "") => button(label, `data-action="work-run" data-verb="${verb}"${extra}`);
-  const bar = [
+  const item = (/** @type {string} */ label, /** @type {string} */ attrs, cls = "") =>
+    `<button type="button" role="menuitem" class="wk-item${cls}" data-key="${esc(key)}" ${attrs} data-focus="${esc(`${key}:menu:${label}`)}">${esc(label)}</button>`;
+  const open = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, cls = "") => item(label, `data-action="work-open" data-verb="${verb}"${verb === "title" ? ` data-title="${esc(it.title)}"` : ""}`, cls);
+  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label) => item(label, `data-action="work-run" data-verb="${verb}"`);
+  const items = [
     open("title", "Rename"),
     open("note", "Note"),
     it.held ? run("unhold", "Resume") : open("hold", "Pause"),
     open("owner", "Owner"),
     it.state === "active" ? run("requeue", "Back to queue") : "",
-    open("cancel", "Cancel"),
+    `<hr>`,
+    open("cancel", "Cancel", " danger"),
   ].join("");
+  const list = w.menu && !w.busy ? `<div class="wk-menu" role="menu">${items}</div>` : "";
+  return `<span class="wk-more"><button type="button" class="wk-dots${w.menu ? " is-on" : ""}" data-action="work-menu" data-key="${esc(key)}" data-focus="${esc(`${key}:menu`)}" aria-label="Actions" title="Actions" aria-haspopup="menu" aria-expanded="${w.menu ? "true" : "false"}"${w.busy ? " disabled" : ""}>⋯</button>${list}</span>`;
+}
+
+/**
+ * What a menu item opened on one item: its form, and the last change's error.
+ * @param {BlockOf<"timeline" | "cards">} b @param {string} boardId @param {TimelineItem} it
+ */
+function panel(b, boardId, it) {
+  const key = changeable(b, boardId, it);
+  if (!key) return "";
+  /** @type {WorkUi} */
+  const w = ui.work.get(key) ?? {};
+  const button = (/** @type {string} */ label, /** @type {string} */ attrs) =>
+    `<button type="button" class="wk-btn" data-key="${esc(key)}" ${attrs}${w.busy ? " disabled" : ""}>${esc(label)}</button>`;
+  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, extra = "") => button(label, `data-action="work-run" data-verb="${verb}"${extra}`);
   const close = button("Close", `data-action="work-close"`);
   const form = !w.form
     ? ""
@@ -117,19 +151,35 @@ function controls(b, boardId, it) {
       ? `<div class="wk-form wk-owners">${OWNERS.map(([o, label]) => (o === (it.owner ?? "agent") ? `<span class="wk-current">${esc(label)}</span>` : run("owner", label, ` data-owner="${o}"`))).join("")}${close}</div>`
       : `<div class="wk-form"><textarea rows="1" placeholder="${esc(FORMS[w.form]?.[1] ?? "")}" data-field="work" data-key="${esc(key)}" data-focus="${esc(key)}:work"${w.busy ? " disabled" : ""}>${esc(draft(key).work ?? "")}</textarea>${run(w.form, FORMS[w.form]?.[2] ?? w.form)}${close}</div>`;
   const error = w.error ? `<p class="wk-error" role="alert">${esc(w.error)}</p>` : "";
-  return `<div class="wk">${bar ? `<div class="wk-bar">${bar}</div>` : ""}${form}${error}</div>`;
+  return form || error ? `<div class="wk">${form}${error}</div>` : "";
 }
 
 /** @type {Record<string, Action>} */
 export const actions = {
-  // A second click on the open form's button closes it.
+  // One menu is open at a time. Opening one scrolls all of it into view, since the board scrolls, and focuses its
+  // first item, so the keyboard can go on from there.
+  "work-menu"({ key, root }) {
+    const w = workUi(key);
+    const open = !w.menu;
+    closeMenus();
+    w.menu = open;
+    if (!open) return;
+    requestAnimationFrame(() => {
+      const first = /** @type {HTMLElement | null} */ (root.querySelector(`.wk-item[data-key="${CSS.escape(key)}"]`));
+      first?.closest(".wk-menu")?.scrollIntoView({ block: "nearest" });
+      first?.focus({ preventScroll: true });
+    });
+  },
+  // A form opened from a timeline row shows in the row, so the row opens. Picking the form already open keeps its draft.
   "work-open"({ key, el, root }) {
     const w = workUi(key);
     const verb = /** @type {WorkVerb} */ (el.dataset.verb);
+    w.menu = false;
     w.error = undefined;
-    if (w.form === verb) return void (w.form = undefined);
+    const row = /** @type {HTMLElement | null} */ (el.closest(".tl-row"))?.dataset.details;
+    if (row) (ui.openDetails.add(row), ui.closedDetails.delete(row));
+    if (w.form !== verb) draft(key).work = verb === "title" ? (el.dataset.title ?? "") : "";
     w.form = verb;
-    draft(key).work = verb === "title" ? (el.dataset.title ?? "") : "";
     requestAnimationFrame(() => {
       const box = /** @type {HTMLTextAreaElement | null} */ (root.querySelector(`[data-focus="${CSS.escape(key + ":work")}"]`));
       box?.focus();
@@ -141,9 +191,12 @@ export const actions = {
     w.form = undefined;
     w.error = undefined;
   },
+  // A change run from a shut timeline row opens the row if it fails, so its error shows.
   "work-run"({ key, el }) {
     const verb = /** @type {WorkVerb} */ (el.dataset.verb);
-    change(key, { verb, text: verb === "owner" ? el.dataset.owner : FORMS[verb] ? (draft(key).work ?? "") : undefined });
+    workUi(key).menu = false;
+    const row = /** @type {HTMLElement | null} */ (el.closest(".tl-row"))?.dataset.details;
+    change(key, { verb, text: verb === "owner" ? el.dataset.owner : FORMS[verb] ? (draft(key).work ?? "") : undefined }, row);
   },
 };
 
@@ -173,14 +226,14 @@ function usageLabel(it, cls) {
 }
 
 /**
- * @param {string} key @param {TimelineItem} it @param {string} [extra] The item's controls.
+ * @param {string} key @param {TimelineItem} it @param {string} [more] The item's ⋯ menu. @param {string} [extra] The form and error it opened.
  * @param {string} [drag] On a queued row the user may drag, its item's `<board>/<block line>/<id>`.
  */
-function timelineRow(key, it, extra = "", drag = "") {
+function timelineRow(key, it, more = "", extra = "", drag = "") {
   const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
   const k = `${key}/${it.state}/${it.id}`;
   return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${ui.openDetails.has(k) ? "open" : ""}>
-    <summary${drag ? ` draggable="true" data-drag="${esc(drag)}" title="Drag to reorder the queue"` : ""}><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${usageLabel(it, "tl-usage")}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}</summary>
+    <summary${drag ? ` draggable="true" data-drag="${esc(drag)}" title="Drag to reorder the queue"` : ""}><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${usageLabel(it, "tl-usage")}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}${more}</summary>
     <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${it.usage ? `<p class="tl-usage-line">Usage: ${esc(it.usage.line)}</p>` : ""}${paras}${extra}</div></details>`;
 }
 
@@ -198,7 +251,7 @@ export const timeline = (seg, at) => {
     const k = `${at.boardId}/${b.line}/${it.id}`;
     return b.actions && it.state === "queued" && !ui.work.get(k)?.busy ? k : "";
   };
-  const rows = t.items.slice(fold).map((it) => timelineRow(key, it, controls(b, at.boardId, it), drag(it))).join("");
+  const rows = t.items.slice(fold).map((it) => timelineRow(key, it, menu(b, at.boardId, it), panel(b, at.boardId, it), drag(it))).join("");
   const body = t.items.length ? `<div class="tl-rail">${earlier}${rows}</div>` : `<p class="muted">No items yet.</p>`;
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
 };
@@ -216,8 +269,8 @@ export const cards = (seg, at) => {
       ? `<p class="card-headline">${esc(tab.headline)}</p>`
       : `<p class="card-headline muted">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
     return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">
-      <div class="card-top">${titleLabel(it)}<span class="card-state">${esc(state)}</span></div>
-      ${it.tag || it.usage ? `<div class="card-meta">${it.tag ? `<span class="card-tag">${esc(it.tag)}</span>` : ""}${usageLabel(it, "card-usage")}</div>` : ""}${line}${turnLine(tab?.turn, "p", "card-turn")}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}${controls(b, at.boardId, it)}</div>`;
+      <div class="card-top">${titleLabel(it)}<span class="card-end"><span class="card-state">${esc(state)}</span>${menu(b, at.boardId, it)}</span></div>
+      ${it.tag || it.usage ? `<div class="card-meta">${it.tag ? `<span class="card-tag">${esc(it.tag)}</span>` : ""}${usageLabel(it, "card-usage")}</div>` : ""}${line}${turnLine(tab?.turn, "p", "card-turn")}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}${panel(b, at.boardId, it)}</div>`;
   };
   const body = t.items.length ? `<div class="card-grid">${t.items.map(card).join("")}</div>` : `<p class="muted">Nothing running.</p>`;
   return `<figure class="block cards">${head}${body}${replies(b)}</figure>`;

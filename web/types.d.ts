@@ -36,8 +36,9 @@ export interface Draft {
   work?: string;
 }
 
-/** One work item's controls on the page: the form open on it, a change in flight, and the last change's error. */
+/** One work item's controls on the page: whether its menu is open, the form open on it, a change in flight, and the last change's error. */
 export interface WorkUi {
+  menu?: boolean;
   form?: WorkVerb;
   busy?: boolean;
   error?: string;

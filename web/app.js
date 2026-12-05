@@ -42,9 +42,10 @@ function autosize(t) {
 /** @param {string} [pick] A tab the user just chose; render scrolls the tab bar to it. */
 function render(pick) {
   if (!ui.view) return;
-  const focused = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
+  // An element with `data-focus` keeps focus across the render, and a text box its selection too.
+  const focused = /** @type {HTMLElement | null} */ (document.activeElement);
   const active = focused?.dataset?.focus;
-  const sel = active && focused ? [focused.selectionStart, focused.selectionEnd] : null;
+  const sel = active && focused instanceof HTMLTextAreaElement ? [focused.selectionStart, focused.selectionEnd] : null;
   for (const s of scrollers()) if (!s.closest("[hidden]")) scrolls.set(s.dataset.scroll ?? "", s.scrollTop);
 
   const tabs = ordered(liveTabs());
@@ -70,10 +71,10 @@ function render(pick) {
   for (const t of root.querySelectorAll("textarea")) autosize(t);
   drawDiagrams(root, render);
   if (active) {
-    const again = /** @type {HTMLTextAreaElement | null} */ (root.querySelector(`[data-focus="${CSS.escape(active)}"]`));
+    const again = /** @type {HTMLElement | null} */ (root.querySelector(`[data-focus="${CSS.escape(active)}"]`));
     if (again) {
       again.focus();
-      if (sel) again.setSelectionRange(sel[0], sel[1]);
+      if (sel && again instanceof HTMLTextAreaElement) again.setSelectionRange(sel[0], sel[1]);
     }
   }
   for (const s of scrollers()) s.scrollTop = scrolls.get(s.dataset.scroll ?? "") ?? 0;

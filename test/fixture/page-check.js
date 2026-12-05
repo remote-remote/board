@@ -151,13 +151,24 @@
   // Work item controls. The fixture's actions= names a stub that fails and prints its arguments, so nothing changes on disk.
   view("Shown").click();
   await wait();
-  const next = () => $('.timeline summary[data-drag$="/next"]', board())?.closest("details");
-  check("a queued row of a block with actions= can be dragged", !!next());
-  next().open = true;
+  // A row loses its drag handle while a change runs, so the row is found by its key.
+  const next = () => $('.timeline details[data-details$="/queued/next"]', board());
+  check("a queued row of a block with actions= can be dragged", !!$('summary[data-drag$="/next"]', next()));
+  const dots = () => $('[data-action="work-menu"]', next());
+  dots().click();
+  await wait();
+  check("the ⋯ opens the row's menu without opening the row", !!$('.wk-menu', next()) && !next().open);
+  check("the menu's first item has focus", document.activeElement === $(".wk-item", next()));
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await wait();
+  check("Escape closes the menu", !$(".wk-menu", board()));
+  dots().click();
   await wait();
   $('[data-action="work-run"][data-verb="unhold"]', next()).click();
-  check("a failed change shows the program's error on its item", await until(() => $(".wk-error", next())?.textContent === "work-stub: unhold next"));
-  check("the control is usable again after the change fails", !$('[data-verb="unhold"]', next()).disabled);
+  check("a failed change opens its row and shows the program's error", await until(() => next().open && $(".wk-error", next())?.textContent === "work-stub: unhold next"));
+  check("the menu is usable again after the change fails", !dots().disabled && !$(".wk-menu", board()));
+  dots().click();
+  await wait();
   $('[data-action="work-open"][data-verb="title"]', next()).click();
   await wait();
   const titleBox = $("textarea[data-field=work]", next());
@@ -166,6 +177,16 @@
   await wait();
   check("Close shuts the form and clears the error", !$(".wk-form", next()) && !$(".wk-error", next()));
   next().open = false;
+  const card = () => $(".card-active", board());
+  $('[data-action="work-menu"]', card()).click();
+  await wait();
+  check("a card's ⋯ opens its menu", !!$(".wk-menu", card()));
+  const shown = $(".wk-menu", card()).getBoundingClientRect();
+  const pane = card().closest(".board-scroll").getBoundingClientRect();
+  check("the opened menu is scrolled fully into view", shown.top >= pane.top && shown.bottom <= pane.bottom);
+  $(".card-headline", card()).click();
+  await wait();
+  check("a click outside closes the menu", !$(".wk-menu", board()));
 
   check("no block failed to draw", $$(".ptr-err", board()).length === 0);
   check("nothing unfilled reached the page", !/undefined|\[object Object\]|NaN/.test(board().textContent));
