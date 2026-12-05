@@ -129,6 +129,8 @@ describe("a rendered board", () => {
     expect([...html.matchAll(/draggable="true" data-drag="([^"]+)"/g)].map((m) => m[1])).toEqual([`${id}/${tl.block.line}/next`]);
     const plain = RENDERERS.timeline({ ...tl, block: { ...tl.block, actions: undefined } }, { boardId: id, index: 0, key: "" });
     expect(plain).not.toContain("draggable");
+    ui.work.set(`${id}/${tl.block.line}/next`, { busy: true });
+    expect(render()).not.toContain("draggable");
   });
 
   it("opens one form per item with its draft, marks the current owner, and shows the last error", () => {

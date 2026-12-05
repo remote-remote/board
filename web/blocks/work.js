@@ -9,8 +9,12 @@ import { draft, liveTabNamed, ui } from "../state.js";
 /** @type {() => void} */
 let rerender = () => {};
 
-/** Sends one change, marking the item busy while it runs. A change finishes after its click has rendered, so it renders again itself. @param {string} key @param {Omit<WorkRequest, "board" | "line" | "id">} request */
-function change(key, request) {
+/**
+ * Sends one change, marking the item busy while it runs. A change finishes after its click has rendered, so it renders again itself.
+ * @param {string} key @param {Omit<WorkRequest, "board" | "line" | "id">} request
+ * @param {string} [row] The `data-details` of a row to open when the change fails, so its error shows.
+ */
+function change(key, request, row) {
   const [board, line, id] = key.split("/");
   const w = workUi(key);
   w.busy = true;
@@ -18,6 +22,7 @@ function change(key, request) {
   void runWork({ board, line: Number(line), id, ...request }).then((error) => {
     w.busy = false;
     w.error = error;
+    if (error && row) (ui.openDetails.add(row), ui.closedDetails.delete(row));
     if (!error) (w.form = undefined), (draft(key).work = undefined);
     rerender();
   });
@@ -62,7 +67,8 @@ export function initWork(root, render) {
     dragging = null;
     if (!at || !key) return;
     e.preventDefault();
-    change(key, { verb: "move", where: at.where, other: at.id });
+    const row = /** @type {HTMLElement | null} */ (root.querySelector(`[data-drag="${CSS.escape(key)}"]`)?.closest("[data-details]") ?? null);
+    change(key, { verb: "move", where: at.where, other: at.id }, row?.dataset.details);
     rerender();
   });
 }
@@ -188,7 +194,10 @@ export const timeline = (seg, at) => {
   const closed = t.items.filter((it) => it.state === "done" || it.state === "cancelled").length;
   const fold = Math.max(0, closed - TIMELINE_RECENT);
   const earlier = fold ? foldEarlier(`${key}/earlier`, t.items.slice(0, fold).map((it) => timelineRow(key, it)), "tl-earlier", `<span class="tl-dot"></span>`) : "";
-  const drag = (/** @type {TimelineItem} */ it) => (b.actions && it.state === "queued" ? `${at.boardId}/${b.line}/${it.id}` : "");
+  const drag = (/** @type {TimelineItem} */ it) => {
+    const k = `${at.boardId}/${b.line}/${it.id}`;
+    return b.actions && it.state === "queued" && !ui.work.get(k)?.busy ? k : "";
+  };
   const rows = t.items.slice(fold).map((it) => timelineRow(key, it, controls(b, at.boardId, it), drag(it))).join("");
   const body = t.items.length ? `<div class="tl-rail">${earlier}${rows}</div>` : `<p class="muted">No items yet.</p>`;
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
