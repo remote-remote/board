@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearWaitPid, endSession, liveWait, readCursor, registerBoard, sendMessage, setWaitPid } from "../src/store.ts";
+import { clearWaitPid, endSession, liveWait, readCursor, readTurn, registerBoard, sendMessage, setTurn, setWaitPid } from "../src/store.ts";
 
 const cli = join(import.meta.dirname, "../src/cli.ts");
 let dir: string;
@@ -91,6 +91,86 @@ describe("board stop-hook", () => {
     sendMessage(entry, "late");
     endSession("s1");
     expect(hook({ session_id: "s1", stop_hook_active: false })).toMatchObject({ status: 0, out: "" });
+  });
+});
+
+function promptHook(input: unknown) {
+  const r = spawnSync("node", ["--no-warnings", cli, "prompt-hook"], {
+    input: typeof input === "string" ? input : JSON.stringify(input),
+    encoding: "utf8",
+    env: { ...process.env, BOARD_HOME: home, BOARD_SESSION: "", CLAUDE_CODE_SESSION_ID: "" },
+  });
+  return { status: r.status, out: r.stdout, err: r.stderr };
+}
+
+describe("a session's turn", () => {
+  it("is working once the user submits a prompt, with no output", () => {
+    post();
+    expect(promptHook({ session_id: "s1", prompt: "go" })).toMatchObject({ status: 0, out: "", err: "" });
+    expect(readTurn("s1")).toMatchObject({ state: "working" });
+  });
+
+  it("is recorded for no session without a board, so the state directory does not grow with every session", () => {
+    post("other");
+    expect(promptHook({ session_id: "s1" })).toMatchObject({ status: 0, out: "" });
+    hook({ session_id: "s1", stop_hook_active: false });
+    expect(existsSync(join(home, "turns"))).toBe(false);
+  });
+
+  it("ignores prompt hook input that is not JSON or names no session", () => {
+    post();
+    expect(promptHook({})).toMatchObject({ status: 0, out: "" });
+    expect(promptHook("not json")).toMatchObject({ status: 0, out: "", err: "" });
+    expect(existsSync(join(home, "turns"))).toBe(false);
+  });
+
+  it("is waiting once the Stop hook lets the turn end", () => {
+    post();
+    promptHook({ session_id: "s1" });
+    writeWait("s1", process.pid);
+    hook({ session_id: "s1", stop_hook_active: false });
+    expect(readTurn("s1")).toMatchObject({ state: "waiting" });
+  });
+
+  it("stays working while the Stop hook keeps the turn going", () => {
+    const entry = post();
+    promptHook({ session_id: "s1" });
+    expect(hook({ session_id: "s1", stop_hook_active: false }).json?.decision).toBe("block");
+    expect(readTurn("s1")).toMatchObject({ state: "working" });
+    sendMessage(entry, "hi");
+    expect(hook({ session_id: "s1", stop_hook_active: true }).json?.decision).toBe("block");
+    expect(readTurn("s1")).toMatchObject({ state: "working" });
+  });
+
+  it("is waiting when the Stop hook lets a reminded session stop", () => {
+    post();
+    promptHook({ session_id: "s1" });
+    hook({ session_id: "s1", stop_hook_active: true });
+    expect(readTurn("s1")).toMatchObject({ state: "waiting" });
+  });
+
+  it("is working once board wait delivers answers, because the session wakes on them without a prompt", () => {
+    const entry = post();
+    setTurn("s1", "waiting");
+    sendMessage(entry, "hello");
+    spawnSync("node", ["--no-warnings", cli, "wait", "--session", "s1", "--timeout", "1s"], { env: { ...process.env, BOARD_HOME: home } });
+    expect(readTurn("s1")).toMatchObject({ state: "working" });
+  });
+
+  it("keeps its start when board wait delivers during a turn that is already working", () => {
+    const entry = post();
+    setTurn("s1", "working");
+    const before = readTurn("s1");
+    sendMessage(entry, "hello");
+    spawnSync("node", ["--no-warnings", cli, "wait", "--session", "s1", "--timeout", "1s"], { env: { ...process.env, BOARD_HOME: home } });
+    expect(readTurn("s1")).toEqual(before);
+  });
+
+  it("is left alone by a board wait that times out", () => {
+    post();
+    setTurn("s1", "waiting");
+    spawnSync("node", ["--no-warnings", cli, "wait", "--session", "s1", "--timeout", "0s"], { env: { ...process.env, BOARD_HOME: home } });
+    expect(readTurn("s1")).toMatchObject({ state: "waiting" });
   });
 });
 

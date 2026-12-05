@@ -10,6 +10,8 @@ import { join, resolve } from "node:path";
  *   answers/<session>.jsonl sent answers, appended only by the server
  *   cursors/<session>       how many answers `board wait` or the Stop hook has delivered
  *   waits/<session>         the pid of the session's running `board wait`, written and removed by that wait
+ *   turns/<session>         `Turn`: whether the session is mid-turn or waiting on the user, written by the plugin's hooks
+ *                           and by `board wait`, all in that session's process tree and only for a session with a board
  *   acks.jsonl, ended.jsonl append-only, written by the CLI
  * Each file has one writer at a time, so no locking is needed.
  */
@@ -217,6 +219,23 @@ export function liveWait(session: string): boolean {
   const f = p("waits", session);
   const pid = existsSync(f) ? Number(readFileSync(f, "utf8")) : 0;
   return pid > 0 && pidAlive(pid);
+}
+
+/** Working: mid-turn. Waiting: the turn ended and the session waits on the user. */
+export type TurnState = "working" | "waiting";
+
+export interface Turn {
+  state: TurnState;
+  /** When the session entered this state. */
+  at: string;
+}
+
+export function readTurn(session: string): Turn | undefined {
+  return readJson<Turn | undefined>(p("turns", session), undefined);
+}
+
+export function setTurn(session: string, state: TurnState) {
+  writeJson(p("turns", session), { state, at: new Date().toISOString() } satisfies Turn);
 }
 
 export function readAcks(): Set<string> {

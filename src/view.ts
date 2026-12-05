@@ -5,7 +5,7 @@ import { parseBoard, withSeen } from "./format/parse.ts";
 import { renderProse } from "./format/prose.ts";
 import type { BlockState, View, ViewBoard, ViewMessage, ViewSegment, ViewTab } from "./protocol.ts";
 import { tabEnded } from "./sessions.ts";
-import { listBoards, queueKey, readAcks, readAnswers, readEnded, readQueue, type Answer, type BoardEntry, type Queued } from "./store.ts";
+import { listBoards, queueKey, readAcks, readAnswers, readEnded, readQueue, readTurn, type Answer, type BoardEntry, type Queued } from "./store.ts";
 
 export interface ViewOptions {
   /** Leave out the content of ended tabs, which the page never shows. The server does, and the CLI's `status` does not. */
@@ -78,7 +78,7 @@ export function buildView({ skipEnded = false, maxAgeMs = 0 }: ViewOptions = {})
     }
     if (!answers.has(e.session)) answers.set(e.session, readAnswers(e.session));
     const bd = buildBoard(e, queue, answers.get(e.session)!, acks, maxAgeMs);
-    return { ...bd, name: e.tab ?? bd.title, ...tab, open: bd.counts.open + bd.counts.changed };
+    return { ...bd, name: e.tab ?? bd.title, ...tab, open: bd.counts.open + bd.counts.changed, ...(tab.ended ? {} : { turn: readTurn(e.session) }) };
   });
   const live = new Set(tabs.filter((t) => !t.ended).map((t) => t.id));
   return { tabs, queued: Object.values(queue).filter((q) => live.has(q.board)).length };

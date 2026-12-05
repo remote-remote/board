@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fail, type Command, type Invocation } from "./command.ts";
 import { setOutcome } from "../format/edit.ts";
-import { sessionFrom } from "../sessions.ts";
-import { ack as ackIds, clearWaitPid, readAcks, readAnswers, readCursor, setWaitPid, writeCursor, type Answer } from "../store.ts";
+import { markTurn, sessionFrom } from "../sessions.ts";
+import { ack as ackIds, clearWaitPid, readAcks, readAnswers, readCursor, readTurn, setWaitPid, writeCursor, type Answer } from "../store.ts";
 import { formatAnswers } from "./answer-lines.ts";
 
 /** `board wait` and `board ack`: how a session hears answers and marks them applied. */
@@ -19,6 +19,9 @@ export const wait: Command = async ({ values }) => {
       if (answers.length > cursor) {
         console.log(formatAnswers(answers.slice(cursor)).join("\n"));
         writeCursor(session, answers.length);
+        // The session wakes on this output with no prompt, so no prompt hook marks it working. A turn already
+        // working keeps its start, which is how a long or stale turn shows.
+        if (readTurn(session)?.state !== "working") markTurn(session, "working");
         return;
       }
       if (Date.now() > deadline) {

@@ -21,7 +21,7 @@ Board is a local decision board. An agent session writes a markdown file with ty
 | State directory (`BOARD_HOME`, default `~/.local/state/board`) | The CLI and the server, as separate processes | `src/store.ts`, the only module that touches it. Its header comment is the layout. | `cli` (layout), `loop`, `stop-hook` |
 | HTTP and live-update protocol | The page in `web/`, the CLI | `src/protocol.ts` names every route and shape. `src/server/index.ts` implements them. `src/view.ts` builds the view. `web/api.js` is the page's side, and `web/types.d.ts` gives the page the protocol's types. | `protocol`, `loop`, `page` |
 | Restart when the code differs | Every `board ask`, every open page | `src/version.ts`, `ensureServer` in `src/cli/server-control.ts`, `connect` in `web/api.js` | `server-version` |
-| Plugin: skill, Stop hook, `bin/board` on PATH | Claude Code. Sessions read these straight from the installed checkout. | `.claude-plugin/`, `skills/board/SKILL.md`, `hooks/hooks.json`, `bin/board` | `stop-hook` |
+| Plugin: skill, Stop and UserPromptSubmit hooks, `bin/board` on PATH | Claude Code. Sessions read these straight from the installed checkout. | `.claude-plugin/`, `skills/board/SKILL.md`, `hooks/hooks.json`, `bin/board` | `stop-hook` |
 | Work item directory (`timeline` and `cards` blocks) | The mailroom's `state/work`, which board reads, and changes only by running the program a block's `actions=` names (`bin/task work`) | `src/blocks/work.ts` reads and runs, `web/blocks/work.js` holds the controls | `timeline`, `protocol`, `page` |
 | Look | The user | `web/tokens.css` (the Agent Board design system's tokens), `web/style.css` | none |
 
@@ -30,7 +30,7 @@ Board is a local decision board. An agent session writes a markdown file with ty
 ```
 bin/board              runs src/cli.ts
 src/cli.ts             the command table; each command loads its module on demand
-src/cli/               post (ask, check), answers (wait, ack), answer-lines, stop-hook,
+src/cli/               post (ask, check), answers (wait, ack), answer-lines, hooks (stop, prompt),
                        file (remove, headline), session (status, end, dismiss), server-control
 src/format/            scan (fences), fields (key: value bodies), parse (board and block, hash),
                        check (what only `board ask` checks), edit (the CLI's file edits), prose (markdown to HTML)
@@ -52,7 +52,7 @@ web/state.js           what the page remembers: the last view, drafts, open rows
 web/api.js             every request the page makes
 web/markup.js, theme.js, types.d.ts, index.html, style.css, tokens.css
 skills/board/SKILL.md  everything an agent needs to write a board
-hooks/hooks.json       the Stop hook
+hooks/hooks.json       the Stop and UserPromptSubmit hooks
 test/                  vitest, one file per seam or feature; fixture/ is a board with every block type
 ```
 

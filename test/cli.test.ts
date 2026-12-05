@@ -21,7 +21,7 @@ describe("the commands", () => {
   const named = [...new Set([...help.matchAll(/^  board ([a-z-]+)/gm)].map((m) => m[1]))];
 
   it("lists every command agents and the hook depend on", () => {
-    expect(named.sort()).toEqual(["ack", "ask", "check", "dismiss", "end", "headline", "remove", "serve", "status", "stop-hook", "wait"].sort());
+    expect(named.sort()).toEqual(["ack", "ask", "check", "dismiss", "end", "headline", "prompt-hook", "remove", "serve", "status", "stop-hook", "wait"].sort());
     expect(board("--help").status).toBe(0);
   });
 
@@ -63,7 +63,7 @@ describe("the state directory", () => {
 
     const home = join(dir, "state");
     const tree = readdirSync(home, { recursive: true }).map(String).sort();
-    expect(tree).toEqual(["acks.jsonl", "answers", "answers/s1.jsonl", "boards.json", "cursors", "cursors/s1", "ended.jsonl", "queue.json", "waits"]);
+    expect(tree).toEqual(["acks.jsonl", "answers", "answers/s1.jsonl", "boards.json", "cursors", "cursors/s1", "ended.jsonl", "queue.json", "turns", "turns/s1", "waits"]);
     const json = (name: string) => JSON.parse(readFileSync(join(home, name), "utf8"));
     const rows = (name: string) => readFileSync(join(home, name), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     expect(Object.keys(json("boards.json")[0]).sort()).toEqual(["cwd", "file", "id", "registeredAt", "session"]);
@@ -72,5 +72,6 @@ describe("the state directory", () => {
     expect(readFileSync(join(home, "cursors/s1"), "utf8")).toBe("1");
     expect(rows("acks.jsonl")).toMatchObject([{ id: m.id }]);
     expect(rows("ended.jsonl")).toMatchObject([{ session: "s1" }]);
+    expect(Object.keys(json("turns/s1")).sort()).toEqual(["at", "state"]);
   });
 });
