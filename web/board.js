@@ -4,7 +4,7 @@
 import { sendMessage } from "./api.js";
 import { isAnsweredRow, STATE_BADGE, STATE_LABEL, STATE_TONE } from "./blocks/answers.js";
 import { renderBlock } from "./blocks/index.js";
-import { ago, esc, foldEarlier, replies } from "./markup.js";
+import { ago, esc, foldEarlier, replies, turnLine } from "./markup.js";
 import { draft, KEYS, storage, ui } from "./state.js";
 
 // The sidebar shows the newest answers and messages; older ones fold behind a toggle, as a timeline's do.
@@ -89,7 +89,7 @@ export function boardView(bd) {
   const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
   const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
   return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === ui.selected ? "" : "hidden"}>
-    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div>${bd.headline ? `<div class="board-headline">${esc(bd.headline)}</div>` : ""}<div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
+    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div>${bd.headline ? `<div class="board-headline">${esc(bd.headline)}</div>` : ""}${turnLine(bd.turn, "div", "board-turn")}<div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
       <div class="counts">${counts}</div></header>
     <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}</div>${side}</div>${msgs.composer}</article>`;
 }

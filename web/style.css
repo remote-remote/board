@@ -304,6 +304,13 @@ a.tl-title:hover { text-decoration: underline; }
 .card-meta { margin-top: 2px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
 .card-tag + .card-usage::before { content: " · "; color: var(--ink-muted); }
 .card-headline { margin: var(--space-2) 0 0; font-size: 13px; line-height: 18px; }
+/* Whether the session works or waits on the user: on the tab's head and on its task's card. Waiting asks for the user, so it takes the warning tone. */
+.board-turn, .card-turn { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.board-turn { margin: 0 0 4px; }
+.card-turn { margin: var(--space-2) 0 0; }
+.board-turn .dot, .card-turn .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--primary); }
+.turn-waiting { color: var(--warning); }
+.turn-waiting .dot { background: var(--warning); }
 .card-extra { margin: var(--space-1) 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 /* Work item controls, on an opened timeline row and on a card, when the block names actions=. */
 .wk { margin-top: var(--space-2); }

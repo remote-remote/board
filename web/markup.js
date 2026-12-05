@@ -1,4 +1,5 @@
 // Small pieces of markup every renderer shares.
+/** @import { ViewTab } from "./types.d.ts" */
 import { ui } from "./state.js";
 
 /** @param {unknown} s */
@@ -12,6 +13,26 @@ export function ago(iso) {
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** A moment as this browser's "HH:MM", with the date before it when it is not today. @param {string} iso @param {Date} [now] */
+export function clock(iso, now = new Date()) {
+  const d = new Date(iso);
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return d.toDateString() === now.toDateString() ? hm : `${MONTHS[d.getMonth()]} ${d.getDate()} ${hm}`;
+}
+
+/**
+ * Whether a session is mid-turn or waiting on the user, and since when. A turn the user interrupted may never mark
+ * waiting, so working shows its start, which makes a stale one visible.
+ * @param {ViewTab["turn"]} turn @param {string} tag @param {string} cls
+ */
+export function turnLine(turn, tag, cls) {
+  if (!turn) return "";
+  const text = turn.state === "working" ? `Working since ${clock(turn.at)}` : `Waiting on you since ${clock(turn.at)}`;
+  return `<${tag} class="${cls} turn-${turn.state}"><span class="dot"></span>${esc(text)}</${tag}>`;
 }
 
 /** @param {string} tone @param {string} text */

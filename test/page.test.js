@@ -2,18 +2,19 @@
 // real parser and view builder, with no browser. What needs a DOM (frames, drawing diagrams, focus, drag) is checked
 // by hand in the real page, as AGENTS.md describes.
 /** @import { AnswerSegment, ViewTab } from "../web/types.d.ts" */
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BLOCKS } from "../src/blocks/index.ts";
 import * as protocol from "../src/protocol.ts";
-import { ack, readAnswers, registerBoard, sendMessage, sendQueued, setQueued } from "../src/store.ts";
+import { ack, endSession, readAnswers, readTurn, registerBoard, sendMessage, sendQueued, setQueued, setTurn } from "../src/store.ts";
 import { buildView } from "../src/view.ts";
 import * as api from "../web/api.js";
 import { RENDERERS } from "../web/blocks/index.js";
 import { boardView } from "../web/board.js";
 import * as copy from "../web/copy.js";
+import { clock } from "../web/markup.js";
 import { draft, ui } from "../web/state.js";
 import { ordered, pickTab, tabButton } from "../web/tabs.js";
 
@@ -213,6 +214,56 @@ describe("an answer block's states", () => {
     expect(html).toContain('class="row-q row-outcome message-q" title="Add a rollback step">Add a rollback step</span>');
     expect(html).toContain(`data-focus="${id}/:message">half typed</textarea>`);
     expect(html).toContain(`data-action="send-message" data-key="${id}/:message" >Send</button>`);
+  });
+});
+
+describe("whether a session is working or waiting on the user", () => {
+  /** Posts the task tab the fixture's active item names, `board running`, for session s2. */
+  function postTask() {
+    const file = join(mkdtempSync(join(tmpdir(), "board-task-")), "board.md");
+    writeFileSync(file, "---\nheadline: Building it\n---\n\nHi.\n");
+    registerBoard(file, "s2", tmpdir(), undefined, "board running");
+  }
+  const card = (/** @type {string} */ html) => between(html, 'class="card card-active', "</figure>");
+  const head = (/** @type {string} */ html) => between(html, 'class="board-head"', "</header>");
+
+  it("shows nothing before either hook has run", () => {
+    postTask();
+    const html = render();
+    expect(head(html)).not.toContain("board-turn");
+    expect(card(html)).not.toContain("card-turn");
+  });
+
+  it("shows waiting with the time the turn ended, on the tab and on its task's card", () => {
+    postTask();
+    setTurn("s1", "waiting");
+    setTurn("s2", "waiting");
+    const html = render();
+    const at = clock(/** @type {string} */ (readTurn("s2")?.at));
+    expect(head(html)).toContain(`<div class="board-turn turn-waiting"><span class="dot"></span>Waiting on you since ${at}</div>`);
+    expect(card(html)).toContain(`<p class="card-turn turn-waiting"><span class="dot"></span>Waiting on you since ${at}</p>`);
+  });
+
+  it("shows working with its start, so a turn that never ended shows how long it has run", () => {
+    postTask();
+    setTurn("s2", "working");
+    expect(card(render())).toContain(`Working since ${clock(/** @type {string} */ (readTurn("s2")?.at))}`);
+  });
+
+  it("is not sent for an ended session", () => {
+    postTask();
+    setTurn("s2", "working");
+    endSession("s2");
+    expect(buildView().tabs.find((t) => t.session === "s2")?.turn).toBeUndefined();
+    expect(card(render())).not.toContain("card-turn");
+  });
+
+  it("gives the time alone today, and the date with it on another day", () => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 5);
+    expect(clock(today.toISOString())).toBe("09:05");
+    const before = new Date(2026, 0, 3, 14, 30);
+    expect(clock(before.toISOString(), today)).toBe("Jan 3 14:30");
   });
 });
 

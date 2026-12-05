@@ -2,7 +2,7 @@ import type { Block } from "./blocks/index.ts";
 import type { Resolved } from "./blocks/pointers.ts";
 import type { TimelineResult, WorkVerb } from "./blocks/work.ts";
 import type { Issue } from "./format/fields.ts";
-import type { Answer, AnswerValue, Queued } from "./store.ts";
+import type { Answer, AnswerValue, Queued, Turn } from "./store.ts";
 
 /**
  * The wire between the server and its two clients, the page in `web/` and the CLI. Every route, request body, and
@@ -132,6 +132,8 @@ export interface ViewTab extends ViewBoard {
   ended: boolean;
   /** Blocks waiting on the user: open or changed since answered. */
   open: number;
+  /** Whether the session is mid-turn or waiting on the user, once one of the plugin's hooks has said. Not sent for an ended session. */
+  turn?: Turn;
 }
 
 export interface View {

@@ -3,7 +3,7 @@
 // runs the block's program. The page shows the result when the server pushes the new view.
 /** @import { Action, BlockOf, Renderer, TimelineItem, WorkRequest, WorkUi, WorkVerb } from "../types.d.ts" */
 import { runWork } from "../api.js";
-import { esc, foldEarlier, replies } from "../markup.js";
+import { esc, foldEarlier, replies, turnLine } from "../markup.js";
 import { draft, liveTabNamed, ui } from "../state.js";
 
 /** @type {() => void} */
@@ -203,7 +203,7 @@ export const timeline = (seg, at) => {
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
 };
 
-/** Running work as cards: each shows its item's state and its task tab's headline, and links to the tab while it is live. @type {Renderer<"cards">} */
+/** Running work as cards: each shows its item's state, its task tab's headline and whether its session works or waits, and links to the tab while it is live. @type {Renderer<"cards">} */
 export const cards = (seg, at) => {
   const b = seg.block;
   const t = seg.timeline;
@@ -217,7 +217,7 @@ export const cards = (seg, at) => {
       : `<p class="card-headline muted">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
     return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">
       <div class="card-top">${titleLabel(it)}<span class="card-state">${esc(state)}</span></div>
-      ${it.tag || it.usage ? `<div class="card-meta">${it.tag ? `<span class="card-tag">${esc(it.tag)}</span>` : ""}${usageLabel(it, "card-usage")}</div>` : ""}${line}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}${controls(b, at.boardId, it)}</div>`;
+      ${it.tag || it.usage ? `<div class="card-meta">${it.tag ? `<span class="card-tag">${esc(it.tag)}</span>` : ""}${usageLabel(it, "card-usage")}</div>` : ""}${line}${turnLine(tab?.turn, "p", "card-turn")}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}${controls(b, at.boardId, it)}</div>`;
   };
   const body = t.items.length ? `<div class="card-grid">${t.items.map(card).join("")}</div>` : `<p class="muted">Nothing running.</p>`;
   return `<figure class="block cards">${head}${body}${replies(b)}</figure>`;
