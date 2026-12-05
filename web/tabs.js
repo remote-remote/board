@@ -48,7 +48,7 @@ export function tabButton(t) {
 const target = (e) => /** @type {HTMLElement} */ (e.target);
 
 /**
- * Wires the tab bar: clicks pick or remove a tab, drags reorder, and a `#board-<id>` link opens its tab.
+ * Wires the board list: clicks pick or remove a tab, drags reorder, and a `#board-<id>` link opens its tab.
  * @param {HTMLElement} tabBar
  * @param {(pick?: string) => void} render  `pick` is a tab the user just chose, which render scrolls the bar to.
  */

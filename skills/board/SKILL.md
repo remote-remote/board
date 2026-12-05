@@ -88,13 +88,13 @@ Draws a list of work read from a directory, grouped by state: what is in review,
 
 The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, with one `<id>.md` file per item. A queued file is `<NNN>-<id>.md`, and the number sets its place. A file is `# <title>`, then `- key: value` header lines, then a free-form note, which shows when the user opens the row. Board reads these headers and ignores the rest:
 
-- `done:` and `cancelled:` are the close dates, `YYYY-MM-DD HH:MM`. Closed items come first, in the order they closed, and only the latest five show until the user unfolds the rest. `review:` orders review items, and `started:` orders active ones.
+- `done:` and `cancelled:` are the close dates, `YYYY-MM-DD HH:MM`. Closed items sit in a fold at the foot, newest first. `review:` orders review items, and `started:` orders active ones.
 - `result:` or `reason:` shows next to the title.
 - `pr:` on a review item shows its PR: a number shows as `#N`, and an `http(s)` URL becomes a link.
 - `owner: user` tags the row "you", and `owner: retro` tags it "retro". Otherwise `repo:` tags it.
 - `task: <repo>/<handle>` on an active or review item links its title to the tab named `<repo> <handle>`, while that tab's session runs.
 - `held: <reason>` on an active or queued item marks it paused, in place, with the reason.
-- `usage:` shows the task's cost on the row, after any PR link, and on its card. Board takes the first `~$X.XX` in the line, shows the whole line on hover and in the opened row, and marks the cost partial when the line has `; partial`. A line with no cost shows whole.
+- `usage:` shows the task's cost on its timeline row, after any PR link, and on its `cards` row. Board takes the first `~$X.XX` in the line, shows the whole line on hover and in the opened row, and marks the cost partial when the line has `; partial`. A line with no cost shows whole.
 
 Board never writes to the directory. To let the user change items from the page, name the directory's owner with `actions=`: the program and any leading arguments, such as `actions="../../../bin/task work"`. The program resolves from the board file's directory, and `board ask` refuses one that does not exist. The page then offers cancel, move (drag among queued rows), title, note, hold, unhold, owner, and requeue on its queued and active items, paused or not. Closed and review items take none. Board runs the program with the verb and its arguments, as `bin/task work` takes them, and shows the program's error on the item when it fails. Without `actions=` the block is read-only: ask about an item in an answer block next to it.
 
@@ -105,7 +105,7 @@ Board never writes to the directory. To let the user change items from the page,
 ```
 ````
 
-Shows each active and review item of a timeline directory as a row: its title, its state, its tag, its `usage:` cost when it has one, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline. It takes `actions=` as a timeline does, and offers the same changes on each active card, except moving.
+Shows each active and review item of a timeline directory as a row: its title, its state, its tag, its `usage:` cost when it has one, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline. It takes `actions=` as a timeline does, and offers the same changes on each active row, except moving.
 
 ## Display blocks
 
