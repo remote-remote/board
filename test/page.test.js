@@ -14,7 +14,7 @@ import * as api from "../web/api.js";
 import { RENDERERS } from "../web/blocks/index.js";
 import { boardView } from "../web/board.js";
 import * as copy from "../web/copy.js";
-import { clock } from "../web/markup.js";
+import { clock, emptyState } from "../web/markup.js";
 import { draft, ui } from "../web/state.js";
 import { ordered, pickTab, tabButton } from "../web/tabs.js";
 
@@ -42,6 +42,7 @@ beforeEach(() => {
   ui.closedDetails.clear();
   ui.pickedViews = {};
   ui.work.clear();
+  ui.cursor = null;
 });
 
 describe("the two halves of a seam", () => {
@@ -68,8 +69,8 @@ describe("a rendered board", () => {
     const html = render();
     for (const leak of ["undefined", "[object Object]", "NaN"]) expect(html, leak).not.toContain(leak);
     for (const mark of [
-      'class="board-title">Fixture<',
-      'class="board-headline">Showing every block type<',
+      ">Fixture</div>",
+      'class="board-headline" title="Showing every block type">Showing every block type<',
       'class="prose"><h1>Fixture</h1>',
       'class="block evidence"',
       'data-action="pick" data-key="' + id + '/pick" data-value="a"',
@@ -96,17 +97,21 @@ describe("a rendered board", () => {
     expect(first).toContain(`data-action="pick-view" data-key="${id}" data-value="Answers">Answers<span class="tab-count" title="4 waiting on you">4</span>`);
     expect(first).toContain(`aria-selected="false" data-action="pick-view" data-key="${id}" data-value="Shown">Shown</button>`);
     expect(first.match(/<section class="view" role="tabpanel" hidden>/g)).toHaveLength(1);
-    // The evidence block comes before the first marker, so it shows above the inner tabs.
-    expect(first.indexOf('class="block evidence"')).toBeLessThan(first.indexOf('<nav class="views"'));
+    // The view tabs sit in the board's head. The evidence block comes before the first marker, so it shows on every view.
+    expect(first.indexOf('<nav class="views"')).toBeLessThan(first.indexOf("</header>"));
+    expect(first.indexOf('class="block evidence"')).toBeLessThan(first.indexOf('<section class="view"'));
     ui.pickedViews[id] = "Shown";
     expect(render()).toContain(`aria-selected="true" data-action="pick-view" data-key="${id}" data-value="Shown"`);
   });
 
-  it("shows an approval's pointer with line numbers, and a timeline's rows in order", () => {
+  it("shows an approval's pointer with line numbers, and the work list's rows by state", () => {
     const html = render();
     expect(between(html, `id="b-${id}/ship"`, "</section>")).toContain('<span class="ln">1</span>one</span><span class="row "><span class="ln">2</span>two</span>');
     const rows = [...html.matchAll(/class="tl-row tl-(\w+) (tl-held)?"/g)].map((m) => m[1] + (m[2] ? " held" : ""));
-    expect(rows).toEqual(["done", "cancelled", "review", "active", "queued held"]);
+    // What needs the user comes first, and closed work last, newest first.
+    expect(rows).toEqual(["review", "active", "queued held", "cancelled", "done"]);
+    expect([...html.matchAll(/class="tl-group-head"><span class="wi wi-(\w+)"><\/span>([\w ]+) <span class="muted">(\d)</g)].map((m) => m.slice(1).join(" "))).toEqual(["review In review 1", "active Active 1", "queued Queued 1"]);
+    expect(html).toContain('<span class="wi wi-held" title="Queued, paused" role="img" aria-label="Queued, paused"></span>');
     expect(html).toContain('<a class="tl-pr" href="https://github.com/example/board/pull/7" target="_blank" rel="noopener noreferrer">#7</a>');
     expect(html).toContain('<span class="tl-usage" title="1200 tokens, ~$1.25 at API prices read 2026-12-03">~$1.25</span>');
     expect(html.match(/class="card card-/g)).toHaveLength(2);
@@ -126,6 +131,10 @@ describe("a rendered board", () => {
     expect(bars("next")).toEqual(["timeline title", "timeline note", "timeline unhold", "timeline owner", "timeline cancel"]);
     expect(bars("running")).toEqual(["timeline title", "timeline note", "timeline hold", "timeline owner", "timeline requeue", "timeline cancel", "card title", "card note", "card hold", "card owner", "card requeue", "card cancel"]);
     for (const closed of ["shipped", "dropped", "reviewed"]) expect(bars(closed), closed).toEqual([]);
+    // Each change but Cancel has a letter while its menu is open. A paused item's Resume takes Pause's.
+    const hot = (/** @type {string} */ item) => [...html.matchAll(new RegExp(`data-key="${id}/${tl.line}/${item}" data-action="[\\w-]+" data-verb="(\\w+)"[^>]*data-hot="(\\w)"`, "g"))].map((m) => `${m[1]} ${m[2]}`);
+    expect(hot("next")).toEqual(["title r", "note n", "unhold p", "owner o"]);
+    expect(hot("running")).toEqual(["title r", "note n", "hold p", "owner o", "requeue b"]);
     const plain = RENDERERS.timeline({ .../** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")), block: { ...tl, actions: undefined } }, { boardId: id, index: 0, key: "" });
     expect(plain).not.toContain("wk-dots");
   });
@@ -157,6 +166,36 @@ describe("a rendered board", () => {
     expect(between(render(), `data-key="${key}"`, "</div></div>")).toMatch(/disabled/);
   });
 
+  it("lists a diff of several files as a row per file, each with what it adds and removes", () => {
+    render();
+    const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "diff"));
+    const one = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+new\n+more";
+    const two = `${one}\ndiff --git a/dir/y b/dir/y\n--- a/dir/y\n+++ b/dir/y\n@@ -1 +0,0 @@\n-gone`;
+    const draw = (/** @type {string} */ text) => RENDERERS.diff({ ...seg, pointer: { ok: true, title: "d", text, firstLine: 1, truncated: false } }, { boardId: id, index: 0, key: "d" });
+    expect(draw(one)).toContain('<span class="ptr-stat"><span class="ptr-add">+2</span> <span class="ptr-del">−1</span></span><span class="muted">7 lines</span>');
+    expect(draw(one)).not.toContain("ptr-file");
+    const html = draw(two);
+    expect(html).toContain('<span class="ptr-add">+2</span> <span class="ptr-del">−2</span></span><span class="muted">2 files</span>');
+    expect(html).toContain('<details class="ptr-file" data-details="d:file:x" open><summary><span class="ptr-name">x</span><span class="ptr-stat"><span class="ptr-add">+2</span> <span class="ptr-del">−1</span></span></summary>');
+    expect(html).toContain('<details class="ptr-file" data-details="d:file:dir/y" open><summary><span class="ptr-name">dir/y</span><span class="ptr-stat"><span class="ptr-add">+0</span> <span class="ptr-del">−1</span></span></summary>');
+    ui.closedDetails.add("d:file:dir/y");
+    expect(draw(two)).toContain('<details class="ptr-file" data-details="d:file:dir/y" ><summary>');
+    // A file that appears ahead of it leaves it closed, and opens itself.
+    const three = `diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n${two}`;
+    expect(draw(three)).toContain('<details class="ptr-file" data-details="d:file:a" open><summary>');
+    expect(draw(three)).toContain('<details class="ptr-file" data-details="d:file:dir/y" ><summary>');
+  });
+
+  it("marks evidence by its kind's shape and word, with its source", () => {
+    const html = render();
+    expect(html).toContain('<div class="block evidence"><span class="ev ev-measured"><span class="ev-mark"></span>measured</span><span class="ev-src">pnpm test</span>');
+    expect(between(html, `id="b-${id}/pick"`, "</section>")).toContain('<div class="answer-ev"><span class="ev ev-inferred"><span class="ev-mark"></span>inferred</span><span class="ev-src">from the code</span></div>');
+  });
+
+  it("says what is so and what to do when there is no board to show", () => {
+    expect(emptyState("No boards yet", "A session posts one with <code>board ask file.md</code>.")).toBe('<div class="empty"><b>No boards yet</b><span>A session posts one with <code>board ask file.md</code>.</span></div>');
+  });
+
   it("escapes what a board and its files hold", () => {
     draft(`${id}/why`).text = '</textarea><script>alert("x")</script>';
     expect(render()).toContain("&lt;/textarea&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
@@ -175,9 +214,45 @@ describe("an answer block's states", () => {
     const html = render();
     expect(html).toContain(`<section class="block answer st-queued" id="b-${id}/pick">`);
     const block = between(html, `id="b-${id}/pick"`, "</section>");
-    expect(block).toContain('<span class="badge primary"><span class="dot"></span>Queued</span>');
+    expect(block).toContain('<span class="st-icon st-i-queued" title="Queued" role="img" aria-label="Queued"></span>');
     expect(block).toContain(`class="opt is-selected" data-action="pick" data-key="${id}/pick" data-value="b"`);
     expect(block).toContain('data-action="unqueue"');
+  });
+
+  it("keeps the note box shut until the user opens it or the answer has a note", () => {
+    const pick = () => between(render(), `id="b-${id}/pick"`, "</section>");
+    expect(pick()).toContain(`data-action="note-open" data-key="${id}/pick">Add note</button>`);
+    expect(pick()).not.toContain("<textarea");
+    draft(`${id}/pick`).noteOpen = true;
+    expect(pick()).toContain(`data-field="note" data-key="${id}/pick"`);
+    expect(pick()).not.toContain('data-action="note-open"');
+    draft(`${id}/pick`).noteOpen = false;
+    queue("pick", "a", "because");
+    expect(pick()).toContain(`data-focus="${id}/pick:note">because</textarea>`);
+  });
+
+  it("marks the block the keys act on, and shows each key beside its control on that block alone", () => {
+    const block = (/** @type {string} */ name) => between(render(), `id="b-${id}/${name}"`, "</section>");
+    expect(render()).not.toContain("<kbd>");
+    ui.cursor = `${id}/pick`;
+    expect(render()).toContain(`<section class="block answer st-open is-cursor" id="b-${id}/pick">`);
+    expect([...block("pick").matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])).toEqual(["1", "2", "S", "N"]);
+    expect(block("set")).not.toContain("<kbd>");
+    ui.cursor = `${id}/set`;
+    expect([...block("set").matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])).toEqual(["1", "2", "N"]);
+    ui.cursor = `${id}/ship`;
+    expect([...block("ship").matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])).toEqual(["Y", "X", "C", "N"]);
+  });
+
+  it("marks a question's button while a click would skip, which is what the S key looks for", () => {
+    expect(between(render(), `id="b-${id}/why"`, "</section>")).toContain(" data-skips>Skip</button>");
+    draft(`${id}/why`).text = "Because.";
+    expect(between(render(), `id="b-${id}/why"`, "</section>")).not.toContain("data-skips");
+  });
+
+  it("shows what an approval asked for, from the draft, so a re-render keeps it", () => {
+    draft(`${id}/ship`).hint = "Say what to change in the note first.";
+    expect(between(render(), `id="b-${id}/ship"`, "</section>")).toContain(`data-hint="${id}/ship">Say what to change in the note first.</div>`);
   });
 
   it("starts a checklist with its recommended items, and enables its button only when the picks differ from the queue", () => {
@@ -192,13 +267,15 @@ describe("an answer block's states", () => {
     expect(between(render(), `id="b-${id}/why"`, "</section>")).toContain(">Queue answer</button>");
   });
 
-  it("folds a sent answer into the sidebar, then to its outcome once applied, and opens it again to change", () => {
+  it("folds a sent answer to one row in place, then to its outcome once applied, and opens it again to change", () => {
     queue("pick", "a", "sure");
     render();
     send();
     const sent = render();
     expect(sent).toContain(`<details class="block answer answered-row st-sent" id="b-${id}/pick"`);
-    expect(sent.indexOf('<aside class="board-aside"')).toBeLessThan(sent.indexOf(`id="b-${id}/pick"`));
+    // It folds where it stands: after the view tabs, before the block that follows it in the file.
+    expect(sent).not.toContain("<aside");
+    expect(sent.indexOf(`id="b-${id}/pick"`)).toBeLessThan(sent.indexOf(`id="b-${id}/set"`));
     expect(sent).toContain('<span class="row-a" title="Option A">Option A</span>');
     expect(sent).toContain('<div class="muted">Note: sure</div>');
     expect(sent).toContain(`data-value="Answers">Answers<span class="tab-count" title="3 waiting on you">3</span>`);
@@ -216,8 +293,8 @@ describe("an answer block's states", () => {
     sendMessage({ id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" }, "Add a rollback step");
     draft(`${id}/:message`).message = "half typed";
     const html = render();
-    expect(html).toContain('<h3>Your messages <span class="muted">1</span></h3>');
-    expect(html).toContain('class="row-q row-outcome message-q" title="Add a rollback step">Add a rollback step</span>');
+    expect(html).toContain('<h3>Messages <span class="muted">1</span></h3>');
+    expect(html).toContain('<span class="st-icon st-i-sent" title="Sent" role="img" aria-label="Sent"></span><span class="who">you</span><span class="message-q message-text">Add a rollback step</span>');
     expect(html).toContain(`data-focus="${id}/:message">half typed</textarea>`);
     expect(html).toContain(`data-action="send-message" data-key="${id}/:message" >Send</button>`);
   });
@@ -304,14 +381,14 @@ describe("the tab bar", () => {
     ui.selected = "b";
     expect(tabButton(fake("b", 3))).toContain('<div class="tab is-selected" draggable="true" data-id="b">');
     expect(tabButton(fake("b", 3))).toContain('<span class="tab-count" title="3 waiting on you">3</span>');
+    expect(tabButton(fake("b", 0))).toContain('<span class="tab-name">b</span><span class="tab-headline">Showing every block type</span>');
+    expect(tabButton({ ...fake("b", 0), turn: { state: "waiting", at: "" } })).toContain('<span class="tab-dot turn-waiting" title="Waiting on you"></span>');
   });
 });
 
-describe("the sidebar's fold", () => {
-  /** The ids of the rows a part of the page shows, in order. */
-  const shown = (/** @type {string} */ html, /** @type {RegExp} */ re) => [...html.matchAll(re)].map((m) => m[1]);
-  const messageIds = /data-details="[^"]+\/:message\/(?!earlier")([^"]+)"/g;
-  const answeredIds = /id="b-[^"]+\/([^"]+)" data-details="[^"]+:answered"/g;
+describe("the folds of older rows", () => {
+  /** The ids of the messages a part of the page shows, in order. */
+  const shown = (/** @type {string} */ html) => [...html.matchAll(/data-message="([^"]+)"/g)].map((m) => m[1]);
 
   /** Seven sent messages, a minute apart, oldest first. */
   function sendSeven() {
@@ -319,60 +396,47 @@ describe("the sidebar's fold", () => {
     return Array.from({ length: 7 }, (_, i) => sendMessage(entry, `m${i + 1}`).id);
   }
 
-  /** The fixture's tab with seven answered copies of its decision, answered a minute apart in an order unlike the file's. */
-  function answeredTab() {
-    render();
-    const base = segOf("pick");
-    const order = [3, 0, 6, 1, 5, 2, 4];
-    const segs = order.map((n) => /** @type {AnswerSegment} */ ({
-      ...base,
-      state: "sent",
-      block: { ...base.block, id: `a${n}` },
-      answer: { id: `x${n}`, board: id, block: `a${n}`, value: "a", note: "", hash: base.block.hash, sentAt: new Date(Date.UTC(2026, 11, 4, 9, n)).toISOString(), acked: false },
-    }));
-    return /** @type {ViewTab} */ ({ ...tab(), segments: segs });
-  }
-
   beforeEach(render);
 
-  it("shows the newest five messages first, and folds the rest behind 'N earlier'", () => {
+  // The stylesheet shows the thread's rows in reverse, so the newest, written first, sits next to the message box.
+  it("writes the newest five messages first, and folds the rest, oldest first, behind 'N earlier'", () => {
     const ids = sendSeven();
     const html = render();
-    expect(html).toContain('<h3>Your messages <span class="muted">7</span></h3>');
-    const fold = between(html, `data-details="${id}/:message/earlier"`, "</aside>");
+    expect(html).toContain('<h3>Messages <span class="muted">7</span></h3>');
+    const fold = between(html, `data-details="${id}/:message/earlier"`, "</section>");
     expect(fold).toContain('<span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span>');
-    expect(shown(html, messageIds)).toEqual([...ids].reverse());
-    expect(shown(fold, messageIds)).toEqual([ids[1], ids[0]]);
+    expect(shown(html)).toEqual([ids[6], ids[5], ids[4], ids[3], ids[2], ids[0], ids[1]]);
+    expect(shown(fold)).toEqual([ids[0], ids[1]]);
   });
 
   it("keeps the fold open across renders once the user opens it", () => {
     sendSeven();
-    expect(render()).toContain(`<details class="fold aside-earlier" data-details="${id}/:message/earlier" >`);
+    expect(render()).toContain(`<details class="fold thread-earlier" data-details="${id}/:message/earlier" >`);
     ui.openDetails.add(`${id}/:message/earlier`);
-    expect(render()).toContain(`<details class="fold aside-earlier" data-details="${id}/:message/earlier" open>`);
+    expect(render()).toContain(`<details class="fold thread-earlier" data-details="${id}/:message/earlier" open>`);
   });
 
-  it("folds nothing while a list holds five or fewer", () => {
+  it("folds nothing while the thread holds five or fewer", () => {
     const entry = { id, session: "s1", file: FIXTURE, cwd: "", registeredAt: "" };
     for (let i = 0; i < 5; i++) sendMessage(entry, `m${i}`);
     expect(render()).not.toContain("earlier");
   });
 
-  it("orders answered blocks newest first by when they were sent, and folds the oldest", () => {
-    const html = boardView(answeredTab());
-    expect(html).toContain('<h3>Answered <span class="muted">7</span></h3>');
-    expect(shown(html, answeredIds)).toEqual(["a6", "a5", "a4", "a3", "a2", "a1", "a0"]);
-    const fold = between(html, `data-details="${id}/:answered/earlier"`, "<h3>");
-    expect(fold).toContain('<span class="fold-shut">2 earlier</span>');
-    expect(shown(fold, answeredIds)).toEqual(["a1", "a0"]);
+  it("puts the agent's replies under the message they answer", () => {
+    const seg = /** @type {ViewTab} */ ({ ...tab(), messages: [{ id: "m1", text: "Why?", sentAt: new Date().toISOString(), acked: true, replies: ["Because."] }] });
+    expect(between(boardView(seg), 'data-message="m1"', "</section>")).toContain('<div class="reply"><span class="who">agent</span> Because.</div>');
   });
 
-  it("folds a timeline's earlier closed items with the same toggle", () => {
+  it("folds the work list's closed items at its foot, with their count, and keeps the fold open once opened", () => {
     const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline"));
-    const done = seg.timeline.items.find((/** @type {any} */ it) => it.state === "done");
-    const items = [...Array.from({ length: 6 }, (_, i) => ({ ...done, id: `d${i}` })), ...seg.timeline.items.filter((/** @type {any} */ it) => it.state !== "done")];
-    const html = RENDERERS.timeline({ ...seg, timeline: { ok: true, items } }, { boardId: id, index: 0, key: "" });
-    expect(html).toContain(`<details class="fold tl-earlier" data-details="${id}/${seg.block.id ?? seg.block.path}/earlier" ><summary><span class="tl-dot"></span><span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span></summary>`);
+    const key = `${id}/${seg.block.id ?? seg.block.path}/closed`;
+    const draw = () => RENDERERS.timeline(seg, { boardId: id, index: 0, key: "" });
+    expect(draw()).toContain(`<details class="fold tl-closed" data-details="${key}" ><summary><span class="tl-group-head">Closed <span class="muted">2</span></span></summary>`);
+    expect(draw().indexOf('class="tl-row tl-queued')).toBeLessThan(draw().indexOf('class="fold tl-closed"'));
+    ui.openDetails.add(key);
+    expect(draw()).toContain(`data-details="${key}" open>`);
+    const open = { ...seg, timeline: { ok: true, items: seg.timeline.items.filter((/** @type {any} */ it) => it.state === "queued") } };
+    expect(RENDERERS.timeline(open, { boardId: id, index: 0, key: "" })).not.toContain("tl-closed");
   });
 });
 

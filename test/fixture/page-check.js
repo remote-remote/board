@@ -31,7 +31,33 @@
   const shownView = () => $$("section.view", board()).filter((s) => !s.hidden);
   // Picking the tab that is already shown changes nothing, the hash included.
   check("the picked tab is shown, and the hash names a newly picked one", !board().hidden && (wasShown || location.hash === `#board-${id}`));
-  check("the headline shows under the title", $(".board-headline", board())?.textContent === "Showing every block type");
+  check("the headline shows beside the title, and under the board's name in the list", $(".board-headline", board())?.textContent === "Showing every block type" && $(".tab-headline", tabButton)?.textContent === "Showing every block type");
+  check("the view tabs are in the board's head", !!$(".board-head .views", board()));
+  check("nothing says the page is disconnected", $("#strip").hidden && $("#conn-text").textContent === "Connected");
+  const press = (key, on = document) => on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+  // The copy checks come first, because the browser lends this script a user gesture only for its first seconds, and a
+  // script's click carries none. Without it the browser refuses the write and the button says "Copy failed".
+  view("Shown").click();
+  await wait();
+  // The copy button copies a listing without its line numbers, keeps saying so across a re-render, and leaves the listing as it was.
+  const note = () => $$("details.ptr", shownView()[0]).find((d) => /A note/.test($("summary", d).textContent));
+  const copyNote = () => $('[data-action="copy"]', note());
+  const wasOpen = note().open;
+  copyNote().click();
+  check("the copy button says Copied", await until(() => copyNote().textContent === "Copied"));
+  check("copying leaves the listing open or shut as it was", note().open === wasOpen);
+  // Reading the clipboard needs a permission the browser may not grant to a script, so a refused read passes.
+  check("the clipboard holds the lines without their numbers", await navigator.clipboard.readText().then((t) => t === "one\ntwo\nthree", () => true));
+  $("#theme").click();
+  await wait();
+  check("Copied survives a re-render", copyNote().textContent === "Copied");
+  $("#theme").click();
+  check("the button goes back to Copy", await until(() => copyNote().textContent === "Copy", 3000));
+  // The browser may refuse a second write, and then the button says "Copy failed". Either way the click after a re-render
+  // reached the copy.
+  copyNote().click();
+  check("a click after a re-render copies again", await until(() => copyNote().textContent !== "Copy"));
 
   // Clear what an earlier run left queued, so the script can run again.
   view("Answers").click();
@@ -71,6 +97,10 @@
   $('[data-action="approve"][data-value="change"]', block("ship")).click();
   await wait();
   check("requesting changes without a note asks for one and queues nothing", $(`[data-hint="${id}/ship"]`).textContent !== "" && block("ship").classList.contains("st-open"));
+  check("it opens the note box, with the caret in it", await until(() => document.activeElement?.matches("textarea.note") && block("ship").contains(document.activeElement)));
+  type($("textarea.note", block("ship")), "x");
+  check("typing the note clears the request", $(`[data-hint="${id}/ship"]`).textContent === "");
+  type($("textarea.note", block("ship")), "");
   check("an approval shows its pointer", !!$("details.ptr .ln", block("ship")));
 
   view("Shown").click();
@@ -96,29 +126,23 @@
   check("an open row stays open across re-renders", $$(".tl-row", board())[0].open);
   check("a frame survives a re-render where the browser can move it", !Element.prototype.moveBefore || $$("iframe", board())[0] === kept);
   $$(".tl-row summary", board())[0].click();
-  check("the timeline has every state in order", $$(".tl-row", board()).map((r) => r.className.match(/tl-(done|cancelled|review|active|queued)/)[1]).join() === "done,cancelled,review,active,queued");
+  check("the work list has what needs the user first, then closed work", $$(".tl-row", board()).map((r) => r.className.match(/tl-(done|cancelled|review|active|queued)/)[1]).join() === "review,active,queued,cancelled,done");
+  const closed = () => $(".tl-closed", board());
+  check("closed work starts folded", !closed().open && $("summary", closed()).textContent === "Closed 2");
   check("the cards show the active and review items", $$(".card", board()).length === 2);
   check("pointers show their content", $$("details.ptr", shownView()[0]).length === 3);
 
-  // The copy button copies a listing without its line numbers, keeps saying so across a re-render, and leaves the listing as it was.
-  const note = () => $$("details.ptr", shownView()[0]).find((d) => /A note/.test($("summary", d).textContent));
-  const copyNote = () => $('[data-action="copy"]', note());
-  const wasOpen = note().open;
-  copyNote().click();
-  check("the copy button says Copied", await until(() => copyNote().textContent === "Copied"));
-  check("copying leaves the listing open or shut as it was", note().open === wasOpen);
-  // Reading the clipboard needs a permission the browser may not grant to a script, so a refused read passes.
-  check("the clipboard holds the lines without their numbers", await navigator.clipboard.readText().then((t) => t === "one\ntwo\nthree", () => true));
+  check("the diagram has a copy button", !!$('.diagram [data-action="copy"]', shownView()[0]));
+
+  $("summary", closed()).click();
+  await wait();
   $("#theme").click();
   await wait();
-  check("Copied survives a re-render", copyNote().textContent === "Copied");
   $("#theme").click();
-  check("the button goes back to Copy", await until(() => copyNote().textContent === "Copy", 3000));
-  // The browser lends this script a user gesture only for its first seconds, and a script's click carries none, so by
-  // now it may refuse the write and the button says "Copy failed". Either way the click after a re-render reached the copy.
-  copyNote().click();
-  check("a click after a re-render copies again", await until(() => copyNote().textContent !== "Copy"));
-  check("the diagram has a copy button", !!$('.diagram [data-action="copy"]', shownView()[0]));
+  await wait();
+  check("the opened fold of closed work stays open across re-renders", closed().open);
+  $("summary", closed()).click();
+  await wait();
 
   const before = $$(".message-row", board()).length;
   type($("textarea.message-box", board()), "page-check message");
@@ -126,7 +150,7 @@
   $("textarea.message-box", board()).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   check("Enter sends the message and clears the box", (await until(() => $$(".message-row", board()).length === before + 1)) && $("textarea.message-box", board()).value === "");
 
-  // Past five messages the sidebar folds the older ones, newest first, and the fold stays open across renders.
+  // Past five messages the thread folds the older ones at its top, and the fold stays open across renders.
   let newest = "page-check message";
   for (let n = $$(".message-row", board()).length; n < 7; n++) {
     newest = `page-check fold ${n}`;
@@ -134,9 +158,22 @@
     $('[data-action="send-message"]', board()).click();
     await until(() => $$(".message-row", board()).length === n + 1);
   }
-  const fold = () => $(".aside-earlier", board());
+  // A send's view push re-renders the thread, and a click on a fold that the render then replaces is lost, so the
+  // thread must stop changing first. The server pushes at most every 500 ms.
+  let last = "";
+  let stableSince = Date.now();
+  await until(() => {
+    const now = $(".thread-rows", board())?.innerHTML ?? "";
+    if (now !== last) {
+      last = now;
+      stableSince = Date.now();
+    }
+    return Date.now() - stableSince > 700;
+  }, 5000);
+  const fold = () => $(".thread-earlier", board());
   check("older messages fold behind 'N earlier'", !!fold() && /^\d+ earlier$/.test($(".fold-shut", fold()).textContent) && getComputedStyle($(".fold-open", fold())).display === "none");
-  check("the newest message shows first", $(".message-row .message-q", board()).textContent === newest);
+  const rows = $$(".thread-rows > .message-row", board());
+  check("the newest message is written first and shown last, next to the message box", $(".message-q", rows[0]).textContent === newest && rows[0].getBoundingClientRect().top > rows[1].getBoundingClientRect().top && fold().getBoundingClientRect().top < rows[rows.length - 1].getBoundingClientRect().top);
   $("summary", fold()).click();
   await wait();
   check("an open fold reads 'Hide N earlier'", fold().open && getComputedStyle($(".fold-shut", fold())).display === "none" && /^Hide \d+ earlier$/.test($(".fold-open", fold()).textContent));
@@ -147,6 +184,39 @@
   check("the fold stays open across re-renders", fold().open);
   $("summary", fold()).click();
   await wait();
+
+  // Keys. A click in a block makes it the cursor, and draws it there.
+  view("Answers").click();
+  await wait();
+  $(".question", block("pick")).click();
+  check("a click in a block makes it the cursor, and shows its keys", await until(() => block("pick").classList.contains("is-cursor") && $$("kbd", block("pick")).length > 0 && !$("kbd", block("set"))));
+  press("j");
+  check("J moves the cursor to the next open block", await until(() => block("set")?.classList.contains("is-cursor") && !block("pick").classList.contains("is-cursor")));
+  press("k");
+  await wait();
+  press("2");
+  check("a digit picks that option of the cursor's block", await until(() => block("pick")?.classList.contains("st-queued") && $(".opt.is-selected", block("pick"))?.dataset.value === "b"));
+  press("s");
+  check("S skips a decision", await until(() => $(".skip", block("pick"))?.classList.contains("is-selected")));
+  $('[data-action="unqueue"]', block("pick")).click();
+  await until(() => block("pick")?.classList.contains("st-open"));
+  press("n");
+  check("N opens the note box and puts the caret in it", await until(() => document.activeElement?.matches("textarea.note") && block("pick").contains(document.activeElement)));
+  press("j", document.activeElement);
+  await wait();
+  check("a key typed in a text box moves nothing", block("pick").classList.contains("is-cursor"));
+  press("Escape", document.activeElement);
+  check("Escape leaves the text box", document.activeElement === document.body);
+  press("?");
+  check("? lists the keys", !$("#sheet").hidden);
+  press("j");
+  await wait();
+  check("the keys are off while the list shows", block("pick").classList.contains("is-cursor"));
+  press("Escape");
+  check("Escape closes the list of keys", $("#sheet").hidden);
+  press("m");
+  check("M puts the caret in the message box", document.activeElement === $("textarea.message-box", board()));
+  document.activeElement.blur();
 
   // Work item controls. The fixture's actions= names a stub that fails and prints its arguments, so nothing changes on disk.
   view("Shown").click();
@@ -176,7 +246,10 @@
   $('[data-action="work-close"]', next()).click();
   await wait();
   check("Close shuts the form and clears the error", !$(".wk-form", next()) && !$(".wk-error", next()));
-  next().open = false;
+  // Shut the row so a later run starts with it shut. The page hears of it from the toggle event, which fires after this
+  // script yields, so a click that re-renders first would lose it.
+  $("summary", next()).click();
+  await wait();
   const card = () => $(".card-active", board());
   $('[data-action="work-menu"]', card()).click();
   await wait();

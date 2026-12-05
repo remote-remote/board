@@ -14,17 +14,55 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="top">
-    <header class="bar">
-      <h1>Board</h1>
-      <span class="summary" id="summary"></span>
-      <span class="conn" id="conn" title="Disconnected"></span>
+  <aside class="side">
+    <h1 class="brand">Board</h1>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Boards" aria-orientation="vertical"></nav>
+    <div class="side-foot">
+      <span class="conn" id="conn"></span><span class="conn-text" id="conn-text">Connecting</span>
+      <button class="btn ghost sm" id="keys" type="button" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
       <button class="btn ghost sm" id="theme" type="button"></button>
-      <button class="btn primary" id="send" disabled>Send</button>
+    </div>
+  </aside>
+  <div class="page">
+    <header class="bar">
+      <span class="summary" id="summary"></span>
+      <button class="btn primary" id="send" title="Cmd+Enter" disabled>Send</button>
     </header>
-    <nav class="tabs" id="tabs" role="tablist" aria-label="Boards"></nav>
+    <div class="strip" id="strip" role="status" hidden>Disconnected. Send is off until the server is back.</div>
+    <main id="root"></main>
   </div>
-  <main id="root"><p class="empty">Connecting…</p></main>
+  <!-- The keys web/keys.js handles. A key that acts on a block acts on the one J and K, or a click, last chose. -->
+  <div class="sheet" id="sheet" role="dialog" aria-label="Keyboard shortcuts" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head"><b>Keyboard shortcuts</b><button class="btn ghost sm" type="button" data-close>Close <kbd>Esc</kbd></button></div>
+      <div class="sheet-cols">
+        <dl>
+          <dt>Answer</dt>
+          <dd><span>Send queued answers</span><kbd>⌘↵</kbd></dd>
+          <dd><span>Pick or check an option</span><kbd>1</kbd>…<kbd>9</kbd></dd>
+          <dd><span>Approve, request changes, reject</span><kbd>Y</kbd><kbd>C</kbd><kbd>X</kbd></dd>
+          <dd><span>Add a note</span><kbd>N</kbd></dd>
+          <dd><span>Skip</span><kbd>S</kbd></dd>
+          <dd><span>Queue a checklist, or type an answer</span><kbd>↵</kbd></dd>
+        </dl>
+        <dl>
+          <dt>Move</dt>
+          <dd><span>Next, previous open block</span><kbd>J</kbd><kbd>K</kbd></dd>
+          <dd><span>Message the session</span><kbd>M</kbd></dd>
+          <dd><span>Leave a text box</span><kbd>Esc</kbd></dd>
+          <dd><span>This list</span><kbd>?</kbd></dd>
+        </dl>
+        <dl>
+          <dt>In an open work item menu</dt>
+          <dd><span>Rename</span><kbd>R</kbd></dd>
+          <dd><span>Note</span><kbd>N</kbd></dd>
+          <dd><span>Pause or resume</span><kbd>P</kbd></dd>
+          <dd><span>Owner</span><kbd>O</kbd></dd>
+          <dd><span>Back to queue</span><kbd>B</kbd></dd>
+        </dl>
+      </div>
+    </div>
+  </div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -32,6 +32,10 @@ export interface Draft {
   message?: string;
   checks?: Set<string>;
   editing: boolean;
+  /** Whether the user opened the block's note box. A block with a note shows it either way. */
+  noteOpen?: boolean;
+  /** What the block last asked of the user, such as a note before requesting changes. */
+  hint?: string;
   /** The text of a work item's open form: a title, note, or reason. */
   work?: string;
 }

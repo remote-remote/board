@@ -1,4 +1,5 @@
-/* Agent Board design tokens, from the Agent Board design artifact: https://claude.ai/artifact/4Sg1NKBaTAfwaUqihD8bZo
+/* The page's tokens. The names come from the Agent Board design artifact, https://claude.ai/artifact/4Sg1NKBaTAfwaUqihD8bZo,
+   and the values have been retuned since. Every html block's frame loads this file, so a name must not change.
    Themes share every name; add a theme as another [data-theme] block. */
 :root {
   --font-sans: "Inter Variable", Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
@@ -11,57 +12,57 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --radius-pill: 999px;
 }
 
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f7f7f8;
+  --bg: #fbfbfc;
   --surface: #ffffff;
-  --surface-2: #f0f1f3;
-  --border: #e3e4e8;
-  --border-strong: #8b8f9c;
-  --ink: #16171a;
-  --ink-muted: #5d6170;
-  --primary: #2563eb;
-  --primary-hover: #1d4fd0;
-  --primary-soft: #e8efff;
+  --surface-2: #f3f3f5;
+  --border: #e9e9ec;
+  --border-strong: #c9cad1;
+  --ink: #1b1c1f;
+  --ink-muted: #6a6e77;
+  --primary: #5e6ad2;
+  --primary-hover: #4f5bc4;
+  --primary-soft: #eeeffb;
   --on-primary: #ffffff;
-  --success: #15803d;
-  --success-soft: #e7f6ec;
-  --warning: #b45309;
-  --warning-soft: #fdf3e2;
-  --danger: #dc2626;
-  --danger-soft: #fdecec;
-  --focus: #2563eb;
+  --success: #2f8a57;
+  --success-soft: #e6f4ec;
+  --warning: #a8660a;
+  --warning-soft: #fbf1df;
+  --danger: #c2413b;
+  --danger-soft: #fbeceb;
+  --focus: #5e6ad2;
   --shadow-sm: 0 1px 2px rgba(16, 17, 20, 0.06);
   --shadow-md: 0 4px 16px rgba(16, 17, 20, 0.08);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111214;
-  --surface: #1a1b1e;
-  --surface-2: #232428;
-  --border: #2e3035;
-  --border-strong: #6b6f7a;
-  --ink: #ececee;
-  --ink-muted: #a0a3ad;
-  --primary: #5b8def;
-  --primary-hover: #7aa3f3;
-  --primary-soft: #1c2740;
-  --on-primary: #0b1020;
-  --success: #4ade80;
-  --success-soft: #13261b;
-  --warning: #fbbf24;
-  --warning-soft: #2b2210;
-  --danger: #f87171;
-  --danger-soft: #2e1717;
-  --focus: #7aa3f3;
+  --bg: #0f1011;
+  --surface: #151618;
+  --surface-2: #1c1d20;
+  --border: #232428;
+  --border-strong: #3a3c43;
+  --ink: #e6e6e8;
+  --ink-muted: #8f939c;
+  --primary: #8a93ea;
+  --primary-hover: #a0a8f0;
+  --primary-soft: #1d1f33;
+  --on-primary: #0d0e1a;
+  --success: #5fc08a;
+  --success-soft: #13241b;
+  --warning: #e0a94a;
+  --warning-soft: #2a2112;
+  --danger: #ef8079;
+  --danger-soft: #2b1716;
+  --focus: #a0a8f0;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5);
 }

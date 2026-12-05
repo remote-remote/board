@@ -3,7 +3,7 @@
 // runs the block's program. The page shows the result when the server pushes the new view.
 /** @import { Action, BlockOf, Renderer, TimelineItem, WorkRequest, WorkUi, WorkVerb } from "../types.d.ts" */
 import { runWork } from "../api.js";
-import { esc, foldEarlier, replies, turnLine } from "../markup.js";
+import { esc, replies, turnLine } from "../markup.js";
 import { draft, liveTabNamed, ui } from "../state.js";
 
 /** @type {() => void} */
@@ -115,18 +115,20 @@ function menu(b, boardId, it) {
   if (!key) return "";
   /** @type {WorkUi} */
   const w = ui.work.get(key) ?? {};
-  const item = (/** @type {string} */ label, /** @type {string} */ attrs, cls = "") =>
-    `<button type="button" role="menuitem" class="wk-item${cls}" data-key="${esc(key)}" ${attrs} data-focus="${esc(`${key}:menu:${label}`)}">${esc(label)}</button>`;
-  const open = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, cls = "") => item(label, `data-action="work-open" data-verb="${verb}"${verb === "title" ? ` data-title="${esc(it.title)}"` : ""}`, cls);
-  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label) => item(label, `data-action="work-run" data-verb="${verb}"`);
+  // While the menu is open, an item's `hot` letter clicks it (web/keys.js). Cancel has none, so it takes a click.
+  const item = (/** @type {string} */ label, /** @type {string} */ attrs, hot = "", cls = "") =>
+    `<button type="button" role="menuitem" class="wk-item${cls}" data-key="${esc(key)}" ${attrs} data-focus="${esc(`${key}:menu:${label}`)}"${hot ? ` data-hot="${hot.toLowerCase()}"` : ""}>${esc(label)}${hot ? `<kbd>${hot}</kbd>` : ""}</button>`;
+  const open = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, hot = "", cls = "") => item(label, `data-action="work-open" data-verb="${verb}"${verb === "title" ? ` data-title="${esc(it.title)}"` : ""}`, hot, cls);
+  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, hot = "") => item(label, `data-action="work-run" data-verb="${verb}"`, hot);
   const items = [
-    open("title", "Rename"),
-    open("note", "Note"),
-    it.held ? run("unhold", "Resume") : open("hold", "Pause"),
-    open("owner", "Owner"),
-    it.state === "active" ? run("requeue", "Back to queue") : "",
+    open("title", "Rename", "R"),
+    open("note", "Note", "N"),
+    // Pause and Resume share a key, since a menu shows one or the other.
+    it.held ? run("unhold", "Resume", "P") : open("hold", "Pause", "P"),
+    open("owner", "Owner", "O"),
+    it.state === "active" ? run("requeue", "Back to queue", "B") : "",
     `<hr>`,
-    open("cancel", "Cancel", " danger"),
+    open("cancel", "Cancel", "", " danger"),
   ].join("");
   const list = w.menu && !w.busy ? `<div class="wk-menu" role="menu">${items}</div>` : "";
   return `<span class="wk-more"><button type="button" class="wk-dots${w.menu ? " is-on" : ""}" data-action="work-menu" data-key="${esc(key)}" data-focus="${esc(`${key}:menu`)}" aria-label="Actions" title="Actions" aria-haspopup="menu" aria-expanded="${w.menu ? "true" : "false"}"${w.busy ? " disabled" : ""}>⋯</button>${list}</span>`;
@@ -200,8 +202,14 @@ export const actions = {
   },
 };
 
-// A timeline shows the latest closed items; older ones fold behind a toggle so the rail stays short.
-const TIMELINE_RECENT = 5;
+/** What each state's mark is called, for hover and for a reader that cannot see it. */
+const STATE_WORD = { done: "Done", cancelled: "Cancelled", review: "In review", active: "Active", queued: "Queued" };
+
+/** A work item's mark: its state's shape, or the pause bars while it is held. @param {TimelineItem} it */
+function workIcon(it) {
+  const word = it.held ? `${STATE_WORD[it.state]}, paused` : STATE_WORD[it.state];
+  return `<span class="wi wi-${it.held ? "held" : it.state}" title="${word}" role="img" aria-label="${word}"></span>`;
+}
 
 // A link in a summary opens the PR without toggling the row.
 /** @param {TimelineItem} it */
@@ -225,6 +233,9 @@ function usageLabel(it, cls) {
   return `<span class="${cls}${u.partial ? " partial" : ""}" title="${esc(u.line)}">${esc(u.partial && u.label !== u.line ? `${u.label}, partial` : u.label)}</span>`;
 }
 
+/** @param {TimelineItem} it */
+const tagLabel = (it, cls = "tl-tag") => (it.tag ? `<span class="${cls} ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : "");
+
 /**
  * @param {string} key @param {TimelineItem} it @param {string} [more] The item's ⋯ menu. @param {string} [extra] The form and error it opened.
  * @param {string} [drag] On a queued row the user may drag, its item's `<board>/<block line>/<id>`.
@@ -233,30 +244,48 @@ function timelineRow(key, it, more = "", extra = "", drag = "") {
   const paras = it.note ? it.note.split(/\n\s*\n/).map((p) => `<p>${esc(p)}</p>`).join("") : `<p class="muted">No note.</p>`;
   const k = `${key}/${it.state}/${it.id}`;
   return `<details class="tl-row tl-${it.state} ${it.held ? "tl-held" : ""}" data-details="${esc(k)}" ${ui.openDetails.has(k) ? "open" : ""}>
-    <summary${drag ? ` draggable="true" data-drag="${esc(drag)}" title="Drag to reorder the queue"` : ""}><span class="tl-dot"></span><span class="tl-when">${esc(it.when)}</span>${titleLabel(it)}${it.tag ? `<span class="tl-tag ${it.tag === "you" || it.tag === "retro" ? it.tag : ""}">${esc(it.tag)}</span>` : ""}${prLabel(it)}${usageLabel(it, "tl-usage")}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}${more}</summary>
+    <summary${drag ? ` draggable="true" data-drag="${esc(drag)}" title="Drag to reorder the queue"` : ""}>${workIcon(it)}${titleLabel(it)}${it.extra ? `<span class="tl-extra">${esc(it.extra)}</span>` : ""}<span class="tl-end">${prLabel(it)}${tagLabel(it)}${usageLabel(it, "tl-usage")}<span class="tl-when">${esc(it.when)}</span></span>${more}</summary>
     <div class="tl-note"><code>${esc(it.id)}</code> · ${esc(it.held ? `${it.state}, paused` : it.state)}${it.usage ? `<p class="tl-usage-line">Usage: ${esc(it.usage.line)}</p>` : ""}${paras}${extra}</div></details>`;
 }
 
-/** @type {Renderer<"timeline">} */
+/** The open states, in the order the work list shows them: what waits on a review first, then what runs, then the queue. */
+const GROUPS = /** @type {const} */ (["review", "active", "queued"]);
+
+/**
+ * The work list: a group per open state with its count, then closed work, newest first, folded at the foot.
+ * @type {Renderer<"timeline">}
+ */
 export const timeline = (seg, at) => {
   const b = seg.block;
   const t = seg.timeline;
   const key = `${at.boardId}/${b.id ?? b.path}`;
   const head = b.title ? `<figcaption>${esc(b.title)}</figcaption>` : "";
   if (!t?.ok) return `<figure class="block timeline">${head}<div class="ptr-err">Cannot show the timeline: ${esc(t?.error ?? "not read")}</div>${replies(b)}</figure>`;
-  const closed = t.items.filter((it) => it.state === "done" || it.state === "cancelled").length;
-  const fold = Math.max(0, closed - TIMELINE_RECENT);
-  const earlier = fold ? foldEarlier(`${key}/earlier`, t.items.slice(0, fold).map((it) => timelineRow(key, it)), "tl-earlier", `<span class="tl-dot"></span>`) : "";
   const drag = (/** @type {TimelineItem} */ it) => {
     const k = `${at.boardId}/${b.line}/${it.id}`;
     return b.actions && it.state === "queued" && !ui.work.get(k)?.busy ? k : "";
   };
-  const rows = t.items.slice(fold).map((it) => timelineRow(key, it, menu(b, at.boardId, it), panel(b, at.boardId, it), drag(it))).join("");
-  const body = t.items.length ? `<div class="tl-rail">${earlier}${rows}</div>` : `<p class="muted">No items yet.</p>`;
+  const groups = GROUPS.map((state) => {
+    const items = t.items.filter((it) => it.state === state);
+    if (!items.length) return "";
+    const rows = items.map((it) => timelineRow(key, it, menu(b, at.boardId, it), panel(b, at.boardId, it), drag(it))).join("");
+    return `<div class="tl-group"><div class="tl-group-head"><span class="wi wi-${state}"></span>${STATE_WORD[state]} <span class="muted">${items.length}</span></div>${rows}</div>`;
+  }).join("");
+  // Closed items arrive in the order they closed, so the latest is last.
+  const closed = t.items.filter((it) => it.state === "done" || it.state === "cancelled").reverse();
+  const ck = `${key}/closed`;
+  const fold = closed.length
+    ? `<details class="fold tl-closed" data-details="${esc(ck)}" ${ui.openDetails.has(ck) ? "open" : ""}><summary><span class="tl-group-head">Closed <span class="muted">${closed.length}</span></span></summary>${closed.map((it) => timelineRow(key, it)).join("")}</details>`
+    : "";
+  const body = t.items.length ? `<div class="tl-list">${groups}${fold}</div>` : `<p class="muted">No items yet.</p>`;
   return `<figure class="block timeline">${head}${body}${replies(b)}</figure>`;
 };
 
-/** Running work as cards: each shows its item's state, its task tab's headline and whether its session works or waits, and links to the tab while it is live. @type {Renderer<"cards">} */
+/**
+ * Running work, a row per active or review item: its title over its task tab's headline, whether its session works
+ * or waits, and a link to the tab while it is live.
+ * @type {Renderer<"cards">}
+ */
 export const cards = (seg, at) => {
   const b = seg.block;
   const t = seg.timeline;
@@ -264,13 +293,12 @@ export const cards = (seg, at) => {
   if (!t?.ok) return `<figure class="block cards">${head}<div class="ptr-err">Cannot show the cards: ${esc(t?.error ?? "not read")}</div>${replies(b)}</figure>`;
   const card = (/** @type {TimelineItem} */ it) => {
     const tab = liveTabNamed(it.tab);
-    const state = it.held ? "paused" : it.state === "review" ? `in review${it.pr ? ` ${it.pr}` : ""}` : "active";
     const line = tab?.headline
       ? `<p class="card-headline">${esc(tab.headline)}</p>`
-      : `<p class="card-headline muted">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
-    return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">
-      <div class="card-top">${titleLabel(it)}<span class="card-end"><span class="card-state">${esc(state)}</span>${menu(b, at.boardId, it)}</span></div>
-      ${it.tag || it.usage ? `<div class="card-meta">${it.tag ? `<span class="card-tag">${esc(it.tag)}</span>` : ""}${usageLabel(it, "card-usage")}</div>` : ""}${line}${turnLine(tab?.turn, "p", "card-turn")}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}${panel(b, at.boardId, it)}</div>`;
+      : `<p class="card-headline">${tab ? "No headline yet." : "No live tab: the session is not running."}</p>`;
+    return `<div class="card card-${it.state} ${it.held ? "card-held" : ""}">${workIcon(it)}
+      <div class="card-main"><div class="card-top">${titleLabel(it)}</div>${line}${turnLine(tab?.turn, "p", "card-turn")}${it.extra ? `<p class="card-extra">${esc(it.extra)}</p>` : ""}${panel(b, at.boardId, it)}</div>
+      <span class="card-end">${prLabel(it)}${tagLabel(it, "card-tag")}${usageLabel(it, "card-usage")}${menu(b, at.boardId, it)}</span></div>`;
   };
   const body = t.items.length ? `<div class="card-grid">${t.items.map(card).join("")}</div>` : `<p class="muted">Nothing running.</p>`;
   return `<figure class="block cards">${head}${body}${replies(b)}</figure>`;

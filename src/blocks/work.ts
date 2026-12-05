@@ -11,7 +11,7 @@ import type { BlockDef, LoadContext, Loaded } from "./def.ts";
  * program, the directory's owner, with one verb from `WORK_VERBS`: `runWork` below.
  */
 
-/** A rail of closed work, then what is in review, what is active, and the queue. */
+/** A list of work grouped by state: what is in review, what is active, the queue, and closed work. */
 export interface Timeline {
   type: "timeline";
   title?: string;
@@ -20,7 +20,7 @@ export interface Timeline {
   actions?: string[];
 }
 
-/** The active and review items of a timeline directory, as cards with their task tab's headline. */
+/** The active and review items of a timeline directory, as rows with their task tab's headline. */
 export interface Cards {
   type: "cards";
   title?: string;
@@ -116,7 +116,7 @@ export function parseItem(text: string): { title: string; fields: Record<string,
   return { title, fields, note: lines.slice(i).join("\n").trim() };
 }
 
-/** A close date as "MM-DD HH:MM": the year adds nothing to a rail of recent work. */
+/** A close date as "MM-DD HH:MM": the year adds nothing to a list of recent work. */
 const shortDate = (s = "") => s.replace(/^\d{4}-/, "");
 
 export function readTimeline(path: string, baseDir: string): TimelineResult {

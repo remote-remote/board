@@ -32,6 +32,8 @@ export const ui = {
   closedDetails: new Set(),
   /** The view the user last picked on each board. @type {Record<string, string>} */
   pickedViews: JSON.parse(storage.getItem(KEYS.views) ?? "{}"),
+  /** The answer block the keys act on, as `<board>/<block id>`. Set by J, K, or a click in a block. @type {string | null} */
+  cursor: null,
   /** @type {string} */
   theme: "light",
   /** Each work item's controls, by `<board>/<block line>/<item id>`. @type {Map<string, WorkUi>} */

@@ -35,8 +35,8 @@ export function turnLine(turn, tag, cls) {
   return `<${tag} class="${cls} turn-${turn.state}"><span class="dot"></span>${esc(text)}</${tag}>`;
 }
 
-/** @param {string} tone @param {string} text */
-export const badge = (tone, text) => `<span class="badge ${tone}"><span class="dot"></span>${esc(text)}</span>`;
+/** What the page shows in place of boards: what is so, and under it what the user can do or expect. Both are markup the caller wrote. @param {string} title @param {string} hint */
+export const emptyState = (title, hint) => `<div class="empty"><b>${title}</b><span>${hint}</span></div>`;
 
 /** The agent's replies under a block or a message. @param {{ replies: string[] }} block */
 export function replies(block) {
