@@ -36,6 +36,29 @@
   check("nothing says the page is disconnected", $("#strip").hidden && $("#conn-text").textContent === "Connected");
   const press = (key, on = document) => on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
+  // The copy checks come first, because the browser lends this script a user gesture only for its first seconds, and a
+  // script's click carries none. Without it the browser refuses the write and the button says "Copy failed".
+  view("Shown").click();
+  await wait();
+  // The copy button copies a listing without its line numbers, keeps saying so across a re-render, and leaves the listing as it was.
+  const note = () => $$("details.ptr", shownView()[0]).find((d) => /A note/.test($("summary", d).textContent));
+  const copyNote = () => $('[data-action="copy"]', note());
+  const wasOpen = note().open;
+  copyNote().click();
+  check("the copy button says Copied", await until(() => copyNote().textContent === "Copied"));
+  check("copying leaves the listing open or shut as it was", note().open === wasOpen);
+  // Reading the clipboard needs a permission the browser may not grant to a script, so a refused read passes.
+  check("the clipboard holds the lines without their numbers", await navigator.clipboard.readText().then((t) => t === "one\ntwo\nthree", () => true));
+  $("#theme").click();
+  await wait();
+  check("Copied survives a re-render", copyNote().textContent === "Copied");
+  $("#theme").click();
+  check("the button goes back to Copy", await until(() => copyNote().textContent === "Copy", 3000));
+  // The browser may refuse a second write, and then the button says "Copy failed". Either way the click after a re-render
+  // reached the copy.
+  copyNote().click();
+  check("a click after a re-render copies again", await until(() => copyNote().textContent !== "Copy"));
+
   // Clear what an earlier run left queued, so the script can run again.
   view("Answers").click();
   await wait();
@@ -109,24 +132,6 @@
   check("the cards show the active and review items", $$(".card", board()).length === 2);
   check("pointers show their content", $$("details.ptr", shownView()[0]).length === 3);
 
-  // The copy button copies a listing without its line numbers, keeps saying so across a re-render, and leaves the listing as it was.
-  const note = () => $$("details.ptr", shownView()[0]).find((d) => /A note/.test($("summary", d).textContent));
-  const copyNote = () => $('[data-action="copy"]', note());
-  const wasOpen = note().open;
-  copyNote().click();
-  check("the copy button says Copied", await until(() => copyNote().textContent === "Copied"));
-  check("copying leaves the listing open or shut as it was", note().open === wasOpen);
-  // Reading the clipboard needs a permission the browser may not grant to a script, so a refused read passes.
-  check("the clipboard holds the lines without their numbers", await navigator.clipboard.readText().then((t) => t === "one\ntwo\nthree", () => true));
-  $("#theme").click();
-  await wait();
-  check("Copied survives a re-render", copyNote().textContent === "Copied");
-  $("#theme").click();
-  check("the button goes back to Copy", await until(() => copyNote().textContent === "Copy", 3000));
-  // The browser lends this script a user gesture only for its first seconds, and a script's click carries none, so by
-  // now it may refuse the write and the button says "Copy failed". Either way the click after a re-render reached the copy.
-  copyNote().click();
-  check("a click after a re-render copies again", await until(() => copyNote().textContent !== "Copy"));
   check("the diagram has a copy button", !!$('.diagram [data-action="copy"]', shownView()[0]));
 
   $("summary", closed()).click();
@@ -153,6 +158,18 @@
     $('[data-action="send-message"]', board()).click();
     await until(() => $$(".message-row", board()).length === n + 1);
   }
+  // A send's view push re-renders the thread, and a click on a fold that the render then replaces is lost, so the
+  // thread must stop changing first. The server pushes at most every 500 ms.
+  let last = "";
+  let stableSince = Date.now();
+  await until(() => {
+    const now = $(".thread-rows", board())?.innerHTML ?? "";
+    if (now !== last) {
+      last = now;
+      stableSince = Date.now();
+    }
+    return Date.now() - stableSince > 700;
+  }, 5000);
   const fold = () => $(".thread-earlier", board());
   check("older messages fold behind 'N earlier'", !!fold() && /^\d+ earlier$/.test($(".fold-shut", fold()).textContent) && getComputedStyle($(".fold-open", fold())).display === "none");
   const rows = $$(".thread-rows > .message-row", board());
@@ -168,8 +185,7 @@
   $("summary", fold()).click();
   await wait();
 
-  // Keys. They come after the copy checks, which must run in the script's first seconds. A click in a block makes it
-  // the cursor, and draws it there.
+  // Keys. A click in a block makes it the cursor, and draws it there.
   view("Answers").click();
   await wait();
   $(".question", block("pick")).click();
@@ -230,7 +246,10 @@
   $('[data-action="work-close"]', next()).click();
   await wait();
   check("Close shuts the form and clears the error", !$(".wk-form", next()) && !$(".wk-error", next()));
-  next().open = false;
+  // Shut the row so a later run starts with it shut. The page hears of it from the toggle event, which fires after this
+  // script yields, so a click that re-renders first would lose it.
+  $("summary", next()).click();
+  await wait();
   const card = () => $(".card-active", board());
   $('[data-action="work-menu"]', card()).click();
   await wait();
