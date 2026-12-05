@@ -103,11 +103,14 @@ describe("a rendered board", () => {
     expect(render()).toContain(`aria-selected="true" data-action="pick-view" data-key="${id}" data-value="Shown"`);
   });
 
-  it("shows an approval's pointer with line numbers, and a timeline's rows in order", () => {
+  it("shows an approval's pointer with line numbers, and the work list's rows by state", () => {
     const html = render();
     expect(between(html, `id="b-${id}/ship"`, "</section>")).toContain('<span class="ln">1</span>one</span><span class="row "><span class="ln">2</span>two</span>');
     const rows = [...html.matchAll(/class="tl-row tl-(\w+) (tl-held)?"/g)].map((m) => m[1] + (m[2] ? " held" : ""));
-    expect(rows).toEqual(["done", "cancelled", "review", "active", "queued held"]);
+    // What needs the user comes first, and closed work last, newest first.
+    expect(rows).toEqual(["review", "active", "queued held", "cancelled", "done"]);
+    expect([...html.matchAll(/class="tl-group-head"><span class="wi wi-(\w+)"><\/span>([\w ]+) <span class="muted">(\d)</g)].map((m) => m.slice(1).join(" "))).toEqual(["review In review 1", "active Active 1", "queued Queued 1"]);
+    expect(html).toContain('<span class="wi wi-held" title="Queued, paused" role="img" aria-label="Queued, paused"></span>');
     expect(html).toContain('<a class="tl-pr" href="https://github.com/example/board/pull/7" target="_blank" rel="noopener noreferrer">#7</a>');
     expect(html).toContain('<span class="tl-usage" title="1200 tokens, ~$1.25 at API prices read 2026-12-03">~$1.25</span>');
     expect(html.match(/class="card card-/g)).toHaveLength(2);
@@ -392,12 +395,16 @@ describe("the folds of older rows", () => {
     expect(between(boardView(seg), 'data-message="m1"', "</section>")).toContain('<div class="reply"><span class="who">agent</span> Because.</div>');
   });
 
-  it("folds a timeline's earlier closed items with the same toggle", () => {
+  it("folds the work list's closed items at its foot, with their count, and keeps the fold open once opened", () => {
     const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline"));
-    const done = seg.timeline.items.find((/** @type {any} */ it) => it.state === "done");
-    const items = [...Array.from({ length: 6 }, (_, i) => ({ ...done, id: `d${i}` })), ...seg.timeline.items.filter((/** @type {any} */ it) => it.state !== "done")];
-    const html = RENDERERS.timeline({ ...seg, timeline: { ok: true, items } }, { boardId: id, index: 0, key: "" });
-    expect(html).toContain(`<details class="fold tl-earlier" data-details="${id}/${seg.block.id ?? seg.block.path}/earlier" ><summary><span class="tl-dot"></span><span class="fold-shut">2 earlier</span><span class="fold-open">Hide 2 earlier</span></summary>`);
+    const key = `${id}/${seg.block.id ?? seg.block.path}/closed`;
+    const draw = () => RENDERERS.timeline(seg, { boardId: id, index: 0, key: "" });
+    expect(draw()).toContain(`<details class="fold tl-closed" data-details="${key}" ><summary><span class="tl-group-head">Closed <span class="muted">2</span></span></summary>`);
+    expect(draw().indexOf('class="tl-row tl-queued')).toBeLessThan(draw().indexOf('class="fold tl-closed"'));
+    ui.openDetails.add(key);
+    expect(draw()).toContain(`data-details="${key}" open>`);
+    const open = { ...seg, timeline: { ok: true, items: seg.timeline.items.filter((/** @type {any} */ it) => it.state === "queued") } };
+    expect(RENDERERS.timeline(open, { boardId: id, index: 0, key: "" })).not.toContain("tl-closed");
   });
 });
 

@@ -273,95 +273,85 @@ textarea.note { margin-top: var(--space-2); font-size: 12.5px; line-height: 18px
 /* A fold of older rows: its label says what a click would do. */
 .fold:not([open]) > summary .fold-open, .fold[open] > summary .fold-shut { display: none; }
 
-/* Timeline: closed work, then review, then active, then the queue. A closed item's colour is in its dot alone, so finished work never looks live. */
-.timeline figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
-.tl-rail { position: relative; padding-left: 28px; }
-.tl-rail::before { content: ""; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--border); }
-.tl-row, .tl-earlier { position: relative; margin: 2px 0; }
-.tl-row > summary, .tl-earlier > summary { position: relative; display: block; padding: 6px 10px; border-radius: var(--radius-md); cursor: pointer; list-style: none; }
-.tl-row > summary::-webkit-details-marker, .tl-earlier > summary::-webkit-details-marker { display: none; }
-.tl-row > summary:hover, .tl-earlier > summary:hover { background: var(--surface-2); }
-.tl-dot { position: absolute; left: -25px; top: 11px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--surface); }
-.tl-done > summary .tl-dot::after, .tl-cancelled > summary .tl-dot::after { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; }
-.tl-done .tl-dot { background: var(--success-soft); border-color: var(--success); }
-.tl-done > summary .tl-dot::after { content: "✓"; color: var(--success); }
-.tl-cancelled .tl-dot { background: var(--warning-soft); border-color: var(--warning); }
-.tl-cancelled > summary .tl-dot::after { content: "✕"; color: var(--warning); }
-.tl-cancelled > summary { color: var(--ink-muted); }
-.tl-cancelled .tl-title { text-decoration: line-through; }
-.tl-active > summary { font-weight: 600; }
-.tl-active .tl-dot { background: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
-.tl-review .tl-dot { background: var(--surface); border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
-.tl-review .tl-when { color: var(--primary); }
-.tl-queued > summary { color: var(--ink-muted); }
-.tl-queued .tl-dot { background: var(--surface); border-color: var(--border-strong); }
-.tl-held > summary { font-weight: 400; }
-.tl-held .tl-dot { background: var(--warning-soft); border-color: var(--warning); box-shadow: none; }
-.tl-held .tl-dot::after { content: "❚❚"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 6px; line-height: 1; letter-spacing: -1px; color: var(--warning); }
-.tl-held .tl-when { color: var(--warning); }
-.tl-held .tl-extra { color: var(--ink); background: var(--warning-soft); padding: 1px 6px; border-radius: var(--radius-sm); }
-.tl-earlier > summary { color: var(--ink-muted); font-size: 13px; }
-.tl-earlier > summary .tl-dot { width: 8px; height: 8px; left: -23px; top: 13px; border: 0; background: var(--border-strong); }
-.tl-when { display: inline-block; min-width: 92px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
-.tl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 11px; line-height: 16px; font-weight: 400; }
-.tl-tag.you { background: var(--warning-soft); color: var(--ink); }
-.tl-tag.retro { background: var(--success-soft); color: var(--ink); }
-.tl-pr { margin-left: 6px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
-a.tl-pr { color: var(--primary); text-decoration: none; }
-a.tl-pr:hover { text-decoration: underline; }
-a.tl-title { color: var(--primary); text-decoration: none; }
+/* A work item's mark, in the work list and on a running task. The shapes follow an answer's: a ring is queued, a
+   half is active, three quarters is in review, a check is done, a cross is cancelled, and bars are paused. */
+.wi { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-pill); border: 1.5px solid var(--border-strong); font: 700 8px/1 var(--font-sans); }
+.wi-active { border-color: var(--primary); background: conic-gradient(var(--primary) 50%, transparent 0); }
+.wi-review { border-color: var(--warning); background: conic-gradient(var(--warning) 75%, transparent 0); }
+.wi-done { border-color: var(--success); background: var(--success); }
+.wi-done::after { content: ""; width: 3px; height: 6px; margin-top: -1px; border: solid var(--surface); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.wi-cancelled { color: var(--ink-muted); }
+.wi-cancelled::after { content: "✕"; }
+.wi-held { border-color: var(--warning); color: var(--warning); }
+.wi-held::after { content: "❚❚"; font-size: 5px; letter-spacing: -1px; }
+
+/* The work list, drawn by the timeline block: a group per state, what needs the user first, and closed work folded at its foot. */
+.timeline figcaption, .cards figcaption { margin-bottom: var(--space-1); font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.tl-list, .card-grid { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.tl-group-head { display: flex; align-items: center; gap: var(--space-2); padding: 4px 10px; background: var(--surface-2); font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.tl-group:first-child > .tl-group-head { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.tl-group + .tl-group > .tl-group-head, .tl-group + .tl-closed > summary { border-top: 1px solid var(--border); }
+.tl-closed > summary { cursor: pointer; list-style: none; }
+.tl-closed > summary::-webkit-details-marker { display: none; }
+.tl-closed > summary .tl-group-head::before { content: "▸"; width: 14px; text-align: center; }
+.tl-closed[open] > summary .tl-group-head::before { content: "▾"; }
+.tl-closed:not([open]) > summary .tl-group-head, .tl-list > .tl-closed:last-child:not([open]) > summary .tl-group-head { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.tl-closed:first-child:not([open]) > summary .tl-group-head { border-radius: var(--radius-lg); }
+.tl-row + .tl-row { border-top: 1px solid var(--border); }
+.tl-row > summary { position: relative; display: flex; align-items: center; gap: 9px; padding: 5px 10px; cursor: pointer; list-style: none; font-size: 12.5px; line-height: 20px; }
+.tl-row > summary::-webkit-details-marker { display: none; }
+.tl-row > summary:hover { background: var(--surface-2); }
+.tl-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-done .tl-title, .tl-cancelled .tl-title { color: var(--ink-muted); }
+a.tl-title { color: var(--ink); text-decoration: none; }
 a.tl-title:hover { text-decoration: underline; }
-.tl-usage { margin-left: 6px; font: 12px/18px var(--font-mono); font-weight: 400; color: var(--ink-muted); }
+.tl-extra { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); font-size: 12px; }
+.tl-held .tl-extra { color: var(--warning); }
+.tl-end { flex: none; display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.tl-tag, .card-tag { padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--ink-muted); font: 400 11px/16px var(--font-sans); white-space: nowrap; }
+.tl-pr, .tl-usage, .card-usage, .tl-when { font: 11.5px/16px var(--font-mono); color: var(--ink-muted); white-space: nowrap; }
+a.tl-pr { text-decoration: none; }
+a.tl-pr:hover { color: var(--ink); text-decoration: underline; }
 .tl-usage.partial, .card-usage.partial { color: var(--warning); }
-.tl-usage-line { font-family: var(--font-mono); font-size: 12px; }
-.tl-extra { margin-left: 8px; color: var(--ink-muted); font-size: 12px; font-weight: 400; }
-.tl-note { margin: 2px 10px 6px 102px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.tl-usage-line { font-family: var(--font-mono); font-size: 11.5px; }
+.tl-note { padding: 0 10px var(--space-2) 33px; color: var(--ink-muted); font-size: 12px; line-height: 18px; }
 .tl-note p { margin: var(--space-1) 0 0; white-space: pre-wrap; }
-/* Cards: running work, one card per active or review item. */
-.cards figcaption { margin-bottom: var(--space-2); font-size: 13px; line-height: 18px; font-weight: 600; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
-/* A card's one blue is its state badge, muted below --primary so a grid of active cards stays quiet. Both pairs are 6:1. */
-.card { --card-blue: #3d5a99; --card-blue-soft: #eef2f9; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-[data-theme="dark"] .card { --card-blue: #8fa8d8; --card-blue-soft: #1f2635; }
-.card-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-weight: 600; }
-.card a.tl-title { color: var(--ink); }
-.card-state { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--card-blue-soft); color: var(--card-blue); font-size: 11px; line-height: 16px; font-weight: 500; }
-.card-review .card-state { background: var(--success-soft); color: var(--success); }
-.card-held .card-state { background: var(--warning-soft); color: var(--warning); }
-.card-meta { margin-top: 2px; font: 12px/18px var(--font-mono); color: var(--ink-muted); }
-.card-tag + .card-usage::before { content: " · "; color: var(--ink-muted); }
-.card-headline { margin: var(--space-2) 0 0; font-size: 13px; line-height: 18px; }
-/* Whether the session works or waits on the user: on the tab's head and on its task's card. Waiting asks for the user, so it takes the warning tone. */
-.board-turn, .card-turn { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.tl-row > summary[draggable="true"] { cursor: grab; }
+.tl-row > summary.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
+.tl-row > summary.drop-after { box-shadow: inset 0 -2px 0 var(--primary); }
+
+/* Running work: a row per active or review item, its title over its task's headline, as the board list shows a board. */
+.card { display: flex; align-items: flex-start; gap: 9px; padding: 7px 10px; }
+.card + .card { border-top: 1px solid var(--border); }
+.card > .wi { margin-top: 3px; }
+.card-main { flex: 1; min-width: 0; }
+.card-top { display: flex; font-weight: 500; }
+.card-headline, .card-extra { margin: 0; font-size: 12px; line-height: 18px; color: var(--ink-muted); }
+.card-end { flex: none; display: flex; align-items: center; gap: var(--space-2); padding-top: 2px; }
+/* Whether the session works or waits on the user: in the board's head and on its task's row. Waiting asks for the user, so it takes the warning tone. */
+.board-turn, .card-turn { display: flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; }
 .board-turn { flex: none; }
-.card-turn { margin: var(--space-2) 0 0; }
+.card-turn { margin: 2px 0 0; }
 .board-turn .dot, .card-turn .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--primary); }
-.card-turn .dot { background: var(--card-blue); }
 .turn-waiting { color: var(--warning); }
 .turn-waiting .dot { background: var(--warning); }
-.card-extra { margin: var(--space-1) 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
-/* Work item controls, when the block names actions=: a ⋯ menu at the end of a card's top line and of a timeline row, and the form an item opens below them. */
+
+/* Work item controls, when the block names actions=: a ⋯ menu at the end of an item's row, and the form it opens below. */
 .wk { margin-top: var(--space-2); }
-.card-end { flex: none; display: flex; align-items: center; gap: var(--space-1); }
 .wk-more { position: relative; flex: none; display: inline-flex; }
-.tl-row > summary:has(> .wk-more) { padding-right: 40px; }
-.tl-row > summary > .wk-more { position: absolute; right: 6px; top: 5px; }
-.wk-dots { width: 26px; height: 22px; display: grid; place-items: center; padding: 0 0 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); font: 700 15px/1 var(--font-sans); letter-spacing: 1px; cursor: pointer; }
+.wk-dots { width: 24px; height: 20px; display: grid; place-items: center; padding: 0 0 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); font: 700 14px/1 var(--font-sans); letter-spacing: 1px; cursor: pointer; }
 .wk-dots:hover:not(:disabled), .wk-dots.is-on { border-color: var(--border); background: var(--surface-2); color: var(--ink); }
 .wk-dots:disabled { opacity: 0.5; cursor: default; }
 .wk-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; display: flex; flex-direction: column; min-width: 160px; padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
 .wk-menu hr { margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--border); }
-.wk-item { padding: 4px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: 400 13px/18px var(--font-sans); text-align: left; white-space: nowrap; cursor: pointer; }
+.wk-item { display: flex; align-items: center; gap: var(--space-3); padding: 3px 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: 400 12.5px/18px var(--font-sans); text-align: left; white-space: nowrap; cursor: pointer; }
 .wk-item:hover, .wk-item:focus-visible { outline: none; background: var(--surface-2); }
 .wk-item.danger { color: var(--danger); }
-.tl-row > summary[draggable="true"] { cursor: grab; }
-.tl-row > summary.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
-.tl-row > summary.drop-after { box-shadow: inset 0 -2px 0 var(--primary); }
 .wk-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-.wk-form textarea { flex: 1 1 220px; min-width: 0; resize: none; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; line-height: 18px; }
-.wk-btn { padding: 2px 9px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 18px; cursor: pointer; }
-.wk-btn:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-2); }
+.wk-form textarea { flex: 1 1 220px; min-width: 0; padding: 3px 8px; font-size: 12.5px; line-height: 18px; }
+.wk-btn { padding: 2px 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 500 12px/18px var(--font-sans); cursor: pointer; }
+.wk-btn:hover:not(:disabled) { background: var(--surface-2); }
 .wk-btn:disabled { opacity: 0.5; cursor: default; }
-.wk-current { padding: 2px 9px; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); font-size: 12px; line-height: 18px; }
-.wk-error { margin: var(--space-1) 0 0; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font: 12px/16px var(--font-mono); white-space: pre-wrap; }
-@media (max-width: 640px) { .tl-when { min-width: 0; margin-right: var(--space-2); } .tl-note { margin-left: 10px; } }
+.wk-current { padding: 2px 9px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary); font-size: 12px; line-height: 18px; }
+.wk-error { margin: var(--space-1) 0 0; color: var(--danger); font: 11.5px/16px var(--font-mono); white-space: pre-wrap; }
+@media (max-width: 720px) { .tl-when { display: none; } }
