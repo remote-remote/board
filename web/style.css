@@ -171,7 +171,7 @@ fieldset { border: 0; padding: 0; margin: var(--space-1) 0 0; min-width: 0; }
 :disabled .opt, .opt:disabled { opacity: .5; cursor: not-allowed; }
 .opt-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .opt-input:focus-visible ~ .ctl, .opt:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.ctl { flex: none; display: grid; place-items: center; width: 14px; height: 14px; margin-top: 3px; border: 1.5px solid var(--border-strong); background: var(--surface); }
+.ctl { flex: none; display: grid; place-items: center; width: 14px; height: 14px; margin-top: 3px; border: 1.5px solid var(--ink-muted); background: var(--surface); }
 .ctl.radio { border-radius: var(--radius-pill); }
 .ctl.check { border-radius: var(--radius-sm); }
 .is-selected .ctl { border-color: var(--primary); }
@@ -280,7 +280,7 @@ textarea.note { margin-top: var(--space-2); font-size: 12.5px; line-height: 18px
 
 /* A work item's mark, in the work list and on a running task. The shapes follow an answer's: a ring is queued, a
    half is active, three quarters is in review, a check is done, a cross is cancelled, and bars are paused. */
-.wi { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-pill); border: 1.5px solid var(--border-strong); font: 700 8px/1 var(--font-sans); }
+.wi { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-pill); border: 1.5px solid var(--ink-muted); font: 700 8px/1 var(--font-sans); }
 .wi-active { border-color: var(--primary); background: conic-gradient(var(--primary) 50%, transparent 0); }
 .wi-review { border-color: var(--warning); background: conic-gradient(var(--warning) 75%, transparent 0); }
 .wi-done { border-color: var(--success); background: var(--success); }
