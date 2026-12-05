@@ -355,3 +355,20 @@ a.tl-pr:hover { color: var(--ink); text-decoration: underline; }
 .wk-current { padding: 2px 9px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary); font-size: 12px; line-height: 18px; }
 .wk-error { margin: var(--space-1) 0 0; color: var(--danger); font: 11.5px/16px var(--font-mono); white-space: pre-wrap; }
 @media (max-width: 720px) { .tl-when { display: none; } }
+
+/* Keys: the hint beside a control the cursor's block has a key for, the cursor itself, and the list of keys on "?" */
+kbd { flex: none; margin-left: auto; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: 3px; color: var(--ink-muted); font: 500 10.5px/14px var(--font-mono); }
+.btn kbd { margin-left: 0; }
+.btn.primary kbd { border-color: currentColor; color: inherit; opacity: .75; }
+.block.answer.is-cursor { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+.sheet { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: var(--space-4); background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.sheet[hidden] { display: none; }
+.sheet-card { width: min(620px, 100%); padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-md); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.sheet-head b { font-weight: 600; }
+.sheet-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-2) var(--space-6); }
+.sheet dl { margin: 0; }
+.sheet dt { margin-bottom: var(--space-1); font-size: 11.5px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.sheet dd { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: 2px 0; font-size: 12.5px; }
+.sheet dd span { flex: 1; }
+.sheet dd kbd { margin-left: 0; }

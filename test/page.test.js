@@ -42,6 +42,7 @@ beforeEach(() => {
   ui.closedDetails.clear();
   ui.pickedViews = {};
   ui.work.clear();
+  ui.cursor = null;
 });
 
 describe("the two halves of a seam", () => {
@@ -130,6 +131,10 @@ describe("a rendered board", () => {
     expect(bars("next")).toEqual(["timeline title", "timeline note", "timeline unhold", "timeline owner", "timeline cancel"]);
     expect(bars("running")).toEqual(["timeline title", "timeline note", "timeline hold", "timeline owner", "timeline requeue", "timeline cancel", "card title", "card note", "card hold", "card owner", "card requeue", "card cancel"]);
     for (const closed of ["shipped", "dropped", "reviewed"]) expect(bars(closed), closed).toEqual([]);
+    // Each change but Cancel has a letter while its menu is open. A paused item's Resume takes Pause's.
+    const hot = (/** @type {string} */ item) => [...html.matchAll(new RegExp(`data-key="${id}/${tl.line}/${item}" data-action="[\\w-]+" data-verb="(\\w+)"[^>]*data-hot="(\\w)"`, "g"))].map((m) => `${m[1]} ${m[2]}`);
+    expect(hot("next")).toEqual(["title r", "note n", "unhold p", "owner o"]);
+    expect(hot("running")).toEqual(["title r", "note n", "hold p", "owner o", "requeue b"]);
     const plain = RENDERERS.timeline({ .../** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")), block: { ...tl, actions: undefined } }, { boardId: id, index: 0, key: "" });
     expect(plain).not.toContain("wk-dots");
   });
@@ -216,6 +221,25 @@ describe("an answer block's states", () => {
     draft(`${id}/pick`).noteOpen = false;
     queue("pick", "a", "because");
     expect(pick()).toContain(`data-focus="${id}/pick:note">because</textarea>`);
+  });
+
+  it("marks the block the keys act on, and shows each key beside its control on that block alone", () => {
+    const block = (/** @type {string} */ name) => between(render(), `id="b-${id}/${name}"`, "</section>");
+    expect(render()).not.toContain("<kbd>");
+    ui.cursor = `${id}/pick`;
+    expect(render()).toContain(`<section class="block answer st-open is-cursor" id="b-${id}/pick">`);
+    expect([...block("pick").matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])).toEqual(["1", "2", "S", "N"]);
+    expect(block("set")).not.toContain("<kbd>");
+    ui.cursor = `${id}/set`;
+    expect([...block("set").matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])).toEqual(["1", "2", "N"]);
+    ui.cursor = `${id}/ship`;
+    expect([...block("ship").matchAll(/<kbd>(\w)<\/kbd>/g)].map((m) => m[1])).toEqual(["Y", "X", "C", "N"]);
+  });
+
+  it("marks a question's button while a click would skip, which is what the S key looks for", () => {
+    expect(between(render(), `id="b-${id}/why"`, "</section>")).toContain(" data-skips>Skip</button>");
+    draft(`${id}/why`).text = "Because.";
+    expect(between(render(), `id="b-${id}/why"`, "</section>")).not.toContain("data-skips");
   });
 
   it("shows what an approval asked for, from the draft, so a re-render keeps it", () => {

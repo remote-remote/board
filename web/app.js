@@ -13,6 +13,7 @@ import * as board from "./board.js";
 import * as copy from "./copy.js";
 import { draft, liveTabs, ui } from "./state.js";
 import { initTabs, ordered, pickTab, tabButton } from "./tabs.js";
+import { initKeys } from "./keys.js";
 import { initTheme } from "./theme.js";
 
 const el = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -138,6 +139,8 @@ initWork(root, render);
 copy.initCopy(render);
 initTabs(tabBar, render);
 initTheme(el("theme"), render);
+initKeys(root, el("sheet"), render);
+el("keys").addEventListener("click", () => (el("sheet").hidden = false));
 connect({
   onView(view) {
     ui.view = view;

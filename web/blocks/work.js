@@ -115,18 +115,20 @@ function menu(b, boardId, it) {
   if (!key) return "";
   /** @type {WorkUi} */
   const w = ui.work.get(key) ?? {};
-  const item = (/** @type {string} */ label, /** @type {string} */ attrs, cls = "") =>
-    `<button type="button" role="menuitem" class="wk-item${cls}" data-key="${esc(key)}" ${attrs} data-focus="${esc(`${key}:menu:${label}`)}">${esc(label)}</button>`;
-  const open = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, cls = "") => item(label, `data-action="work-open" data-verb="${verb}"${verb === "title" ? ` data-title="${esc(it.title)}"` : ""}`, cls);
-  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label) => item(label, `data-action="work-run" data-verb="${verb}"`);
+  // While the menu is open, an item's `hot` letter clicks it (web/keys.js). Cancel has none, so it takes a click.
+  const item = (/** @type {string} */ label, /** @type {string} */ attrs, hot = "", cls = "") =>
+    `<button type="button" role="menuitem" class="wk-item${cls}" data-key="${esc(key)}" ${attrs} data-focus="${esc(`${key}:menu:${label}`)}"${hot ? ` data-hot="${hot.toLowerCase()}"` : ""}>${esc(label)}${hot ? `<kbd>${hot}</kbd>` : ""}</button>`;
+  const open = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, hot = "", cls = "") => item(label, `data-action="work-open" data-verb="${verb}"${verb === "title" ? ` data-title="${esc(it.title)}"` : ""}`, hot, cls);
+  const run = (/** @type {WorkVerb} */ verb, /** @type {string} */ label, hot = "") => item(label, `data-action="work-run" data-verb="${verb}"`, hot);
   const items = [
-    open("title", "Rename"),
-    open("note", "Note"),
-    it.held ? run("unhold", "Resume") : open("hold", "Pause"),
-    open("owner", "Owner"),
-    it.state === "active" ? run("requeue", "Back to queue") : "",
+    open("title", "Rename", "R"),
+    open("note", "Note", "N"),
+    // Pause and Resume share a key, since a menu shows one or the other.
+    it.held ? run("unhold", "Resume", "P") : open("hold", "Pause", "P"),
+    open("owner", "Owner", "O"),
+    it.state === "active" ? run("requeue", "Back to queue", "B") : "",
     `<hr>`,
-    open("cancel", "Cancel", " danger"),
+    open("cancel", "Cancel", "", " danger"),
   ].join("");
   const list = w.menu && !w.busy ? `<div class="wk-menu" role="menu">${items}</div>` : "";
   return `<span class="wk-more"><button type="button" class="wk-dots${w.menu ? " is-on" : ""}" data-action="work-menu" data-key="${esc(key)}" data-focus="${esc(`${key}:menu`)}" aria-label="Actions" title="Actions" aria-haspopup="menu" aria-expanded="${w.menu ? "true" : "false"}"${w.busy ? " disabled" : ""}>⋯</button>${list}</span>`;
