@@ -1,13 +1,15 @@
 /** @import { Evidence, Renderer } from "../types.d.ts" */
 import { esc, replies } from "../markup.js";
 
-// The user's call: evidence strength keeps its own colour scale, an exception to colour-means-state.
-const EVIDENCE_TONE = { measured: "success", cited: "primary", inferred: "warning", guess: "danger" };
-
-/** How strongly a claim is known, as a chip. Answer blocks show it next to their question. @param {Evidence | undefined} ev */
+/**
+ * How strongly a claim is known: a mark and the kind's word, then the source. The mark fills as the claim firms up,
+ * from a dashed ring for a guess to a filled dot for a measurement, so the kinds differ by shape and take no colour.
+ * Answer blocks show it under their question.
+ * @param {Evidence | undefined} ev
+ */
 export function evidenceChip(ev) {
   if (!ev) return "";
-  return `<span class="badge ${EVIDENCE_TONE[ev.kind] ?? "neutral"} ev ev-${ev.kind}">${esc(ev.kind)}</span>${ev.source ? `<span class="ev-src">${esc(ev.source)}</span>` : ""}`;
+  return `<span class="ev ev-${esc(ev.kind)}"><span class="ev-mark"></span>${esc(ev.kind)}</span>${ev.source ? `<span class="ev-src">${esc(ev.source)}</span>` : ""}`;
 }
 
 /** @type {Renderer<"evidence">} */

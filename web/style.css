@@ -31,15 +31,6 @@ button { font: inherit; color: inherit; }
 .btn.ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 
-/* Badges and counts: a leading dot, so state is never colour alone */
-.badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.01em; white-space: nowrap; vertical-align: middle; }
-.badge .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: currentColor; }
-.badge.neutral { background: var(--surface-2); color: var(--ink-muted); }
-.badge.primary { background: var(--primary-soft); color: var(--primary); }
-.badge.success { background: var(--success-soft); color: var(--success); }
-.badge.warning { background: var(--warning-soft); color: var(--warning); }
-.badge.danger { background: var(--danger-soft); color: var(--danger); }
-
 /* The board list: one row per board file, its name over its headline. The count is what waits on the user. */
 .tabs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
 .tabs[hidden] { display: block; visibility: hidden; }
@@ -216,28 +207,41 @@ textarea.note { margin-top: var(--space-2); font-size: 12.5px; line-height: 18px
 .reply + .reply { margin-top: var(--space-2); }
 .who { flex: none; color: var(--ink-muted); font: 12px/18px var(--font-mono); }
 
-/* Evidence */
-.ev { height: 20px; margin-right: var(--space-1); }
-.ev-src { margin-left: var(--space-1); color: var(--ink-muted); font: 400 12px/18px var(--font-mono); letter-spacing: 0; }
-.question .ev { margin-left: var(--space-1); }
+/* Evidence: a mark that fills as the claim firms up, and the kind's word. No colour, which is kept for state. */
+.ev { display: inline-flex; align-items: center; gap: 5px; margin-right: var(--space-1); color: var(--ink-muted); font-size: 11.5px; line-height: 16px; }
+.ev-mark { flex: none; width: 10px; height: 10px; border-radius: var(--radius-pill); border: 1.5px solid var(--ink-muted); }
+.ev-measured .ev-mark { background: var(--ink-muted); }
+.ev-cited .ev-mark { background: linear-gradient(90deg, var(--ink-muted) 50%, transparent 0); }
+.ev-guess .ev-mark { border-style: dashed; }
+.ev-src { margin-right: var(--space-2); color: var(--ink-muted); font: 400 11.5px/16px var(--font-mono); }
 .block.evidence { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1); }
+.block.evidence .ev { align-self: center; }
 .block.evidence > .replies { flex-basis: 100%; }
 
-/* File and diff pointers */
-.ptr { margin: var(--space-3) 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
-.ptr summary { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); cursor: pointer; background: var(--surface-2); font: 12px/18px var(--font-mono); }
-.ptr[open] summary { border-bottom: 1px solid var(--border); }
-.ptr summary .muted { margin-left: auto; }
-.btn.copy { height: 20px; padding: 0 6px; border-radius: var(--radius-sm); font-size: 12px; }
-.ptr-kind { padding: 0 6px; border-radius: var(--radius-sm); background: var(--surface); color: var(--ink-muted); font: 500 11px/18px var(--font-sans); letter-spacing: 0.02em; text-transform: uppercase; }
-.ptr pre { margin: 0; padding: var(--space-2) 0; font-size: 12px; line-height: 18px; overflow: auto; max-height: 520px; }
-.row { display: block; padding: 0 var(--space-3); white-space: pre; }
+/* File, log, and diff pointers: each is a row that folds, and a diff of several files holds a row per file. */
+.ptr { margin: var(--space-2) 0; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); font: 11.5px/18px var(--font-mono); }
+.ptr summary { display: flex; align-items: center; gap: var(--space-2); padding: 5px 10px; cursor: pointer; list-style: none; }
+.ptr summary::-webkit-details-marker { display: none; }
+.ptr summary::before { content: "▸"; flex: none; width: 8px; color: var(--ink-muted); }
+.ptr[open] > summary::before, .ptr-file[open] > summary::before { content: "▾"; }
+.ptr summary:hover { background: var(--surface-2); }
+.ptr[open] > summary { border-bottom: 1px solid var(--border); }
+.ptr > summary .muted { margin-left: auto; }
+.ptr-file + .ptr-file { border-top: 1px solid var(--border); }
+.ptr-file[open] > summary { border-bottom: 1px solid var(--border); }
+.ptr-name { font-weight: 500; }
+.ptr-add { color: var(--success); }
+.ptr-del { color: var(--danger); }
+.btn.copy { height: 18px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 500 11px/16px var(--font-sans); }
+.ptr-kind { color: var(--ink-muted); font: 500 11px/18px var(--font-sans); }
+.ptr pre { margin: 0; padding: var(--space-1) 0; font-size: 11.5px; line-height: 18px; overflow: auto; max-height: 520px; }
+.row { display: block; padding: 0 10px; white-space: pre; }
 .row.add { background: var(--success-soft); }
 .row.del { background: var(--danger-soft); }
 .row.hunk { color: var(--primary); }
 .row.meta { color: var(--ink-muted); font-weight: 600; }
-.ln { display: inline-block; width: 3.5em; margin-right: var(--space-3); color: var(--ink-muted); text-align: right; user-select: none; }
-.ptr-err { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger); font-size: 13px; }
+.ln { display: inline-block; width: 3em; margin-right: var(--space-3); color: var(--ink-muted); text-align: right; user-select: none; }
+.ptr-err { padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--danger); font-size: 12.5px; }
 
 /* A narrow window: the board list becomes a strip of names across the top. */
 @media (max-width: 720px) {

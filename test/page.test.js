@@ -158,6 +158,28 @@ describe("a rendered board", () => {
     expect(between(render(), `data-key="${key}"`, "</div></div>")).toMatch(/disabled/);
   });
 
+  it("lists a diff of several files as a row per file, each with what it adds and removes", () => {
+    render();
+    const seg = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "diff"));
+    const one = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+new\n+more";
+    const two = `${one}\ndiff --git a/dir/y b/dir/y\n--- a/dir/y\n+++ b/dir/y\n@@ -1 +0,0 @@\n-gone`;
+    const draw = (/** @type {string} */ text) => RENDERERS.diff({ ...seg, pointer: { ok: true, title: "d", text, firstLine: 1, truncated: false } }, { boardId: id, index: 0, key: "d" });
+    expect(draw(one)).toContain('<span class="ptr-stat"><span class="ptr-add">+2</span> <span class="ptr-del">−1</span></span><span class="muted">7 lines</span>');
+    expect(draw(one)).not.toContain("ptr-file");
+    const html = draw(two);
+    expect(html).toContain('<span class="ptr-add">+2</span> <span class="ptr-del">−2</span></span><span class="muted">2 files</span>');
+    expect(html).toContain('<details class="ptr-file" data-details="d:file:0" open><summary><span class="ptr-name">x</span><span class="ptr-stat"><span class="ptr-add">+2</span> <span class="ptr-del">−1</span></span></summary>');
+    expect(html).toContain('<details class="ptr-file" data-details="d:file:1" open><summary><span class="ptr-name">dir/y</span><span class="ptr-stat"><span class="ptr-add">+0</span> <span class="ptr-del">−1</span></span></summary>');
+    ui.closedDetails.add("d:file:1");
+    expect(draw(two)).toContain('<details class="ptr-file" data-details="d:file:1" ><summary>');
+  });
+
+  it("marks evidence by its kind's shape and word, with its source", () => {
+    const html = render();
+    expect(html).toContain('<div class="block evidence"><span class="ev ev-measured"><span class="ev-mark"></span>measured</span><span class="ev-src">pnpm test</span>');
+    expect(between(html, `id="b-${id}/pick"`, "</section>")).toContain('<div class="answer-ev"><span class="ev ev-inferred"><span class="ev-mark"></span>inferred</span><span class="ev-src">from the code</span></div>');
+  });
+
   it("escapes what a board and its files hold", () => {
     draft(`${id}/why`).text = '</textarea><script>alert("x")</script>';
     expect(render()).toContain("&lt;/textarea&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
