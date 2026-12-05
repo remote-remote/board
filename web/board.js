@@ -1,8 +1,8 @@
 // One board's tab panel: its head, its blocks laid out in views, the sidebar of answered blocks and sent messages,
 // and the box to message the board's session.
-/** @import { Action, AnswerSegment, BlockState, InputHandler, ViewSegment, ViewTab } from "./types.d.ts" */
+/** @import { Action, AnswerSegment, InputHandler, ViewSegment, ViewTab } from "./types.d.ts" */
 import { sendMessage } from "./api.js";
-import { isAnsweredRow, STATE_BADGE, STATE_LABEL, STATE_TONE } from "./blocks/answers.js";
+import { isAnsweredRow, STATE_BADGE } from "./blocks/answers.js";
 import { renderBlock } from "./blocks/index.js";
 import { ago, esc, foldEarlier, replies, turnLine } from "./markup.js";
 import { draft, KEYS, storage, ui } from "./state.js";
@@ -16,10 +16,10 @@ const foldOld = (key, rows) => rows.slice(0, ASIDE_RECENT).join("") + (rows.leng
 /** @param {ViewSegment} seg @returns {seg is AnswerSegment} */
 const isAnswer = (seg) => seg.kind === "block" && seg.state !== undefined;
 
-/** Lays out a board's segments: what comes before its first view marker shows above the inner tabs, and each view runs to the next marker. @param {ViewTab} bd @param {string[]} parts */
+/** Lays out a board's segments: what comes before its first view marker shows on every view, and each view runs to the next marker. The view tabs go in the board's head. @param {ViewTab} bd @param {string[]} parts @returns {{ bar: string, body: string }} */
 function viewsBody(bd, parts) {
   const marks = bd.segments.flatMap((s, i) => (s.kind === "block" && s.block.type === "view" ? [{ at: i, name: s.block.name }] : []));
-  if (!marks.length) return parts.join("");
+  if (!marks.length) return { bar: "", body: parts.join("") };
   const views = marks.map((m, k) => {
     const [from, to] = [m.at + 1, marks[k + 1]?.at ?? parts.length];
     const waiting = bd.segments.slice(from, to).filter((s) => s.kind === "block" && (s.state === "open" || s.state === "changed")).length;
@@ -34,7 +34,7 @@ function viewsBody(bd, parts) {
     })
     .join("")}</nav>`;
   const sections = views.map((v) => `<section class="view" role="tabpanel" ${v.name === shown ? "" : "hidden"}>${parts.slice(v.from, v.to).join("")}</section>`);
-  return parts.slice(0, marks[0].at).join("") + bar + sections.join("");
+  return { bar, body: parts.slice(0, marks[0].at).join("") + sections.join("") };
 }
 
 /** Messages the user sent from this tab, newest first and folded like answered blocks, then the box to send another. @param {ViewTab} bd */
@@ -63,10 +63,6 @@ function messagesView(bd) {
 
 /** @param {ViewTab} bd */
 export function boardView(bd) {
-  const counts = /** @type {[BlockState, number][]} */ (Object.entries(bd.counts))
-    .filter(([, n]) => n)
-    .map(([k, n]) => `<span class="count ${STATE_TONE[k]}"><span class="dot"></span>${n} ${STATE_LABEL[k]}</span>`)
-    .join("");
   const issues = bd.issues.length
     ? `<div class="banner err">The board file has problems the agent must fix: <ul>${bd.issues.map((i) => `<li>line ${i.line}: ${esc(i.message)}</li>`).join("")}</ul></div>`
     : "";
@@ -82,16 +78,15 @@ export function boardView(bd) {
         aside.push({ html, at: seg.answer?.sentAt ?? "" });
         return "";
       });
-  const body = bd.missing ? `<p class="muted">The board file is gone: ${esc(bd.file)}</p>` : viewsBody(bd, parts);
+  const views = bd.missing ? { bar: "", body: `<p class="muted">The board file is gone: ${esc(bd.file)}</p>` } : viewsBody(bd, parts);
   const msgs = messagesView(bd);
   const newest = aside.sort((a, b) => b.at.localeCompare(a.at)).map((a) => a.html);
   const answered = aside.length ? `<h3>Answered <span class="muted">${aside.length}</span></h3>${foldOld(`${bd.id}/:answered/earlier`, newest)}` : "";
   const sent = bd.messages.length ? `<h3>Your messages <span class="muted">${bd.messages.length}</span></h3>${msgs.rows}` : "";
   const side = answered || sent ? `<aside class="board-aside" data-scroll="${esc(bd.id)}/aside">${answered}${sent}</aside>` : "";
   return `<article class="board ${side ? "has-aside" : ""}" id="board-${esc(bd.id)}" role="tabpanel" ${bd.id === ui.selected ? "" : "hidden"}>
-    <header class="board-head"><div><div class="board-title">${esc(bd.title)}</div>${bd.headline ? `<div class="board-headline">${esc(bd.headline)}</div>` : ""}${turnLine(bd.turn, "div", "board-turn")}<div class="path">${esc(bd.file)} · posted ${ago(bd.registeredAt)}</div></div>
-      <div class="counts">${counts}</div></header>
-    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${body}</div>${side}</div>${msgs.composer}</article>`;
+    <header class="board-head"><div class="board-title" title="${esc(bd.file)} · posted ${ago(bd.registeredAt)}">${esc(bd.title)}</div>${turnLine(bd.turn, "div", "board-turn")}${bd.headline ? `<div class="board-headline" title="${esc(bd.headline)}">${esc(bd.headline)}</div>` : ""}${views.bar}</header>
+    <div class="board-cols"><div class="board-scroll" data-scroll="${esc(bd.id)}/main">${issues}${views.body}</div>${side}</div>${msgs.composer}</article>`;
 }
 
 /** @type {Record<string, Action>} */

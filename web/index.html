@@ -14,17 +14,21 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="top">
-    <header class="bar">
-      <h1>Board</h1>
-      <span class="summary" id="summary"></span>
-      <span class="conn" id="conn" title="Disconnected"></span>
+  <aside class="side">
+    <h1 class="brand">Board</h1>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Boards" aria-orientation="vertical"></nav>
+    <div class="side-foot">
+      <span class="conn" id="conn"></span><span class="conn-text" id="conn-text">Connecting</span>
       <button class="btn ghost sm" id="theme" type="button"></button>
-      <button class="btn primary" id="send" disabled>Send</button>
+    </div>
+  </aside>
+  <div class="page">
+    <header class="bar">
+      <span class="summary" id="summary"></span>
+      <button class="btn primary" id="send" title="Cmd+Enter" disabled>Send</button>
     </header>
-    <nav class="tabs" id="tabs" role="tablist" aria-label="Boards"></nav>
+    <main id="root"><p class="empty">Connecting…</p></main>
   </div>
-  <main id="root"><p class="empty">Connecting…</p></main>
   <script type="module" src="app.js"></script>
 </body>
 </html>

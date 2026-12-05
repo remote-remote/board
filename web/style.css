@@ -1,18 +1,21 @@
 /* Reads only tokens.css. Colour carries state, and every state also has a word or a shape. */
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { display: flex; flex-direction: column; overflow: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 13px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
+body { display: grid; grid-template-columns: 232px minmax(0, 1fr); overflow: hidden; margin: 0; background: var(--bg); color: var(--ink); font: 13px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
 code, pre { font-family: var(--font-mono); }
 code { font-size: 0.88em; }
 .muted { color: var(--ink-muted); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* Header */
-.top { flex: none; z-index: 2; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
-.bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-6); }
-.bar h1 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
-.summary { flex: 1; color: var(--ink-muted); font-size: 13px; }
-.conn { width: 8px; height: 8px; border-radius: var(--radius-pill); background: transparent; box-shadow: inset 0 0 0 1.5px var(--danger); }
+/* The shell: the board list at the left, and beside it a slim bar over the shown board */
+.side { display: flex; flex-direction: column; min-height: 0; padding: var(--space-3) var(--space-2); border-right: 1px solid var(--border); }
+.brand { margin: 0; padding: 0 var(--space-2) var(--space-2); font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.side-foot { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) 0; color: var(--ink-muted); font-size: 12px; }
+.conn-text { flex: 1; }
+.page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bar { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: 6px var(--space-4); border-bottom: 1px solid var(--border); background: var(--surface); }
+.summary { flex: 1; color: var(--ink-muted); font-size: 12.5px; }
+.conn { flex: none; width: 7px; height: 7px; border-radius: var(--radius-pill); background: transparent; box-shadow: inset 0 0 0 1.5px var(--danger); }
 .conn.up { background: var(--success); box-shadow: none; }
 
 /* Buttons */
@@ -30,32 +33,34 @@ button { font: inherit; color: inherit; }
 
 /* Badges and counts: a leading dot, so state is never colour alone */
 .badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.01em; white-space: nowrap; vertical-align: middle; }
-.badge .dot, .count .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: currentColor; }
+.badge .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: currentColor; }
 .badge.neutral { background: var(--surface-2); color: var(--ink-muted); }
 .badge.primary { background: var(--primary-soft); color: var(--primary); }
 .badge.success { background: var(--success-soft); color: var(--success); }
 .badge.warning { background: var(--warning-soft); color: var(--warning); }
 .badge.danger { background: var(--danger-soft); color: var(--danger); }
-.counts { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
-.count { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); white-space: nowrap; }
-.count.primary .dot { background: var(--primary); }
-.count.success .dot { background: var(--success); }
-.count.warning .dot { background: var(--warning); }
-.count.neutral .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border-strong); }
 
-/* Tabs: one per board file. The count is what waits on the user, in the colour that means "needs you". */
-.tabs[hidden] { display: none; }
-.tabs { display: flex; overflow-x: auto; padding: 0 var(--space-6); border-top: 1px solid var(--border); }
-.tab { display: inline-flex; align-items: center; border-bottom: 2px solid transparent; color: var(--ink-muted); white-space: nowrap; }
-.tab + .tab { border-left: 1px solid var(--border); }
-.tab.drop-before { box-shadow: inset 2px 0 0 var(--primary); }
-.tab:hover { color: var(--ink); }
-.tab.is-selected { color: var(--ink); border-bottom-color: var(--primary); }
+/* The board list: one row per board file, its name over its headline. The count is what waits on the user. */
+.tabs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.tabs[hidden] { display: block; visibility: hidden; }
+.tab { position: relative; flex: none; display: flex; align-items: flex-start; border-radius: var(--radius-md); color: var(--ink-muted); }
+.tab.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
+.tab:hover, .tab.is-selected { background: var(--surface-2); }
+.tab.is-selected { color: var(--ink); }
 .tab button { border: 0; background: transparent; color: inherit; cursor: pointer; }
-.tab-pick { display: inline-flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-1) 0 var(--space-3); font: 500 13px/20px var(--font-sans); }
-.tab-close { width: 22px; height: 22px; margin-right: var(--space-2); border-radius: var(--radius-sm); font-size: 16px; line-height: 1; opacity: .5; }
-.tab-close:hover { opacity: 1; background: var(--surface-2); }
-.tab-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--warning-soft); color: var(--warning); font-size: 12px; line-height: 20px; text-align: center; }
+.tab-pick { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 7px; padding: 5px var(--space-2); text-align: left; font: 500 12.5px/18px var(--font-sans); }
+.tab-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tab-name, .tab-headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-headline { font-weight: 400; font-size: 11.5px; line-height: 15px; color: var(--ink-muted); }
+/* A tab's mark: a ring while nothing is known, half filled while its session works, filled amber while it waits on the user. */
+.tab-dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: var(--radius-pill); border: 1.5px solid var(--border-strong); }
+.tab-dot.turn-working { border-color: var(--primary); background: linear-gradient(90deg, var(--primary) 50%, transparent 0); }
+.tab-dot.turn-waiting { border-color: var(--warning); background: var(--warning); }
+.tab-close { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: var(--radius-sm); font-size: 14px; line-height: 1; opacity: 0; }
+.tab:hover .tab-close, .tab-close:focus-visible { opacity: 1; background: var(--surface-2) !important; }
+.tab:hover .tab-count { visibility: hidden; }
+.tab-count { flex: none; min-width: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font: 500 11px/16px var(--font-mono); text-align: center; }
+.tab.is-selected .tab-count, .tab:hover .tab-count { background: var(--border); }
 
 /* Messages: the user's own notes to the agent, at the foot of a tab */
 .message-text { white-space: pre-wrap; }
@@ -89,29 +94,24 @@ button { font: inherit; color: inherit; }
 }
 
 /* Page */
-main { flex: 1; min-height: 0; width: 100%; padding: var(--space-6); display: flex; flex-direction: column; }
+main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; }
 main > .empty { margin-top: 96px; }
 .empty { color: var(--ink-muted); text-align: center; margin-top: 96px; }
-.path { color: var(--ink-muted); font: 400 12px/18px var(--font-mono); word-break: break-all; }
 
-/* Board: the titled panel */
+/* Board: its head is one line, and its blocks sit on the page's ground */
 .board:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.board { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4) var(--space-6) var(--space-6); }
-.board-head { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; padding-bottom: var(--space-4); margin: 0 calc(-1 * var(--space-6)) var(--space-2); padding-inline: var(--space-6); border-bottom: 1px solid var(--border); }
-.board-head > div:first-child { flex: 1 1 320px; min-width: 0; }
-.board-head .counts { padding-top: 5px; }
-.board-headline { margin: 2px 0 4px; font-size: 13px; line-height: 20px; color: var(--ink); }
-/* A board's views: inner tabs, quieter than the tab bar above them. They stick to the top of
-   .board-scroll, over the panel's own surface, so a long view keeps them in reach. The side
-   shadows paint that surface over .board-scroll's gutters too, so a block's shadow can't show
-   beside them, without widening their bottom border. */
-.views { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0 var(--space-4); background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: calc(-1 * var(--space-2)) 0 0 var(--surface), var(--space-2) 0 0 var(--surface); }
-/* One row of view tabs is 34px tall: focus and scrollIntoView stop below it, with a gap. */
-.board-scroll:has(> .views) { scroll-padding-top: calc(34px + var(--space-4)); }
-.view-pick { display: inline-flex; align-items: center; gap: var(--space-2); margin-bottom: -1px; padding: 6px var(--space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-muted); font: 500 13px/20px var(--font-sans); cursor: pointer; }
+.board { padding: var(--space-3) var(--space-4) var(--space-4); }
+/* The title, whether the session works or waits, the headline, and the view tabs at the right. The headline
+   takes what room is left and is cut, and on a narrow window it wraps to its own line. */
+.board-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: 28px; margin-bottom: var(--space-3); }
+.board-title { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.015em; }
+.board-headline { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
+/* A board's views: segments at the end of its head */
+.views { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }
+.view-pick { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); font: 500 12px/18px var(--font-sans); cursor: pointer; }
 .view-pick:hover { color: var(--ink); }
-.view-pick.is-selected { color: var(--ink); border-bottom-color: var(--primary); }
-.board-title { font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.015em; }
+.view-pick.is-selected { color: var(--ink); background: var(--surface-2); border-color: var(--border); }
+.view-pick .tab-count { background: var(--border); }
 
 /* Agent-written prose */
 .prose { color: var(--ink); }
@@ -225,11 +225,17 @@ textarea.note { margin-top: var(--space-3); font-size: 13px; line-height: 18px; 
 .ln { display: inline-block; width: 3.5em; margin-right: var(--space-3); color: var(--ink-muted); text-align: right; user-select: none; }
 .ptr-err { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--danger-soft); color: var(--danger); font-size: 13px; }
 
-@media (max-width: 640px) {
-  .bar, .tabs { padding-inline: var(--space-4); }
-  main { padding: var(--space-4); }
-  .board { padding-inline: var(--space-4); }
-  .board-head { margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); flex-wrap: wrap; }
+/* A narrow window: the board list becomes a strip of names across the top. */
+@media (max-width: 720px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .side { flex-direction: row; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-right: 0; border-bottom: 1px solid var(--border); }
+  .brand { padding: 0 var(--space-1); }
+  .tabs { flex-direction: row; overflow: auto hidden; }
+  .tab-pick { align-items: center; }
+  .tab-dot { margin-top: 0; }
+  .tab-headline, .conn-text { display: none; }
+  .tab-close { position: static; opacity: .5; }
+  .side-foot { padding: 0; }
 }
 
 /* Mermaid diagrams */
@@ -309,7 +315,7 @@ a.tl-title:hover { text-decoration: underline; }
 .card-headline { margin: var(--space-2) 0 0; font-size: 13px; line-height: 18px; }
 /* Whether the session works or waits on the user: on the tab's head and on its task's card. Waiting asks for the user, so it takes the warning tone. */
 .board-turn, .card-turn { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
-.board-turn { margin: 0 0 4px; }
+.board-turn { flex: none; }
 .card-turn { margin: var(--space-2) 0 0; }
 .board-turn .dot, .card-turn .dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--primary); }
 .card-turn .dot { background: var(--card-blue); }

@@ -68,8 +68,8 @@ describe("a rendered board", () => {
     const html = render();
     for (const leak of ["undefined", "[object Object]", "NaN"]) expect(html, leak).not.toContain(leak);
     for (const mark of [
-      'class="board-title">Fixture<',
-      'class="board-headline">Showing every block type<',
+      ">Fixture</div>",
+      'class="board-headline" title="Showing every block type">Showing every block type<',
       'class="prose"><h1>Fixture</h1>',
       'class="block evidence"',
       'data-action="pick" data-key="' + id + '/pick" data-value="a"',
@@ -96,8 +96,9 @@ describe("a rendered board", () => {
     expect(first).toContain(`data-action="pick-view" data-key="${id}" data-value="Answers">Answers<span class="tab-count" title="4 waiting on you">4</span>`);
     expect(first).toContain(`aria-selected="false" data-action="pick-view" data-key="${id}" data-value="Shown">Shown</button>`);
     expect(first.match(/<section class="view" role="tabpanel" hidden>/g)).toHaveLength(1);
-    // The evidence block comes before the first marker, so it shows above the inner tabs.
-    expect(first.indexOf('class="block evidence"')).toBeLessThan(first.indexOf('<nav class="views"'));
+    // The view tabs sit in the board's head. The evidence block comes before the first marker, so it shows on every view.
+    expect(first.indexOf('<nav class="views"')).toBeLessThan(first.indexOf("</header>"));
+    expect(first.indexOf('class="block evidence"')).toBeLessThan(first.indexOf('<section class="view"'));
     ui.pickedViews[id] = "Shown";
     expect(render()).toContain(`aria-selected="true" data-action="pick-view" data-key="${id}" data-value="Shown"`);
   });
@@ -304,6 +305,8 @@ describe("the tab bar", () => {
     ui.selected = "b";
     expect(tabButton(fake("b", 3))).toContain('<div class="tab is-selected" draggable="true" data-id="b">');
     expect(tabButton(fake("b", 3))).toContain('<span class="tab-count" title="3 waiting on you">3</span>');
+    expect(tabButton(fake("b", 0))).toContain('<span class="tab-name">b</span><span class="tab-headline">Showing every block type</span>');
+    expect(tabButton({ ...fake("b", 0), turn: { state: "waiting", at: "" } })).toContain('<span class="tab-dot turn-waiting" title="Waiting on you"></span>');
   });
 });
 

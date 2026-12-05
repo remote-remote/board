@@ -6,7 +6,8 @@ export function initTheme(button, render) {
   const systemDark = matchMedia("(prefers-color-scheme: dark)");
   const setTheme = (/** @type {string} */ t) => {
     document.documentElement.dataset.theme = ui.theme = t;
-    button.textContent = t === "dark" ? "Light theme" : "Dark theme";
+    button.textContent = t === "dark" ? "Light" : "Dark";
+    button.title = t === "dark" ? "Switch to the light theme" : "Switch to the dark theme";
     render();
   };
   button.addEventListener("click", () => {

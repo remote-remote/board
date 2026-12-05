@@ -1,4 +1,4 @@
-// The tab bar: which tab is shown, the user's drag order, and removing a board from the page.
+// The board list: which tab is shown, the user's drag order, and removing a board from the page.
 /** @import { ViewTab } from "./types.d.ts" */
 import { dismissBoard } from "./api.js";
 import { esc } from "./markup.js";
@@ -36,8 +36,11 @@ export function ordered(tabs) {
 export function tabButton(t) {
   const on = t.id === ui.selected;
   const count = t.open ? `<span class="tab-count" title="${t.open} waiting on you">${t.open}</span>` : "";
+  // The mark says whether the tab's session works or waits on the user, once a hook has said. Its shape differs per state.
+  const turn = t.turn ? `<span class="tab-dot turn-${t.turn.state}" title="${t.turn.state === "working" ? "Working" : "Waiting on you"}"></span>` : `<span class="tab-dot"></span>`;
+  const headline = t.headline ? `<span class="tab-headline">${esc(t.headline)}</span>` : "";
   return `<div class="tab ${on ? "is-selected" : ""}" draggable="true" data-id="${esc(t.id)}">
-    <button class="tab-pick" role="tab" aria-selected="${on}" data-tab="${esc(t.id)}" title="${esc(t.file)}"><span class="tab-name">${esc(t.name)}</span>${count}</button>
+    <button class="tab-pick" role="tab" aria-selected="${on}" data-tab="${esc(t.id)}" title="${esc(t.file)}">${turn}<span class="tab-text"><span class="tab-name">${esc(t.name)}</span>${headline}</span>${count}</button>
     <button class="tab-close" data-dismiss="${esc(t.id)}" title="Remove from the page" aria-label="Remove ${esc(t.name)} from the page">×</button></div>`;
 }
 
