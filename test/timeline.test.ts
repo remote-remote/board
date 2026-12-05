@@ -6,7 +6,7 @@ import { parseBoard } from "../src/format/parse.ts";
 import { checkBoard } from "../src/format/check.ts";
 import { buildView } from "../src/view.ts";
 import { registerBoard } from "../src/store.ts";
-import { parseItem, readTimeline } from "../src/blocks/work.ts";
+import { parseItem, readTimeline, workArgs } from "../src/blocks/work.ts";
 
 const fence = "```";
 let dir: string;
@@ -211,6 +211,58 @@ describe("readTimeline", () => {
     const r = readTimeline("..", join(dir, "active"));
     expect(r.ok && r.items.map((i) => i.id)).toEqual(["x"]);
     expect(readTimeline("missing", dir)).toEqual({ ok: false, error: `no such directory: ${join(dir, "missing")}` });
+  });
+});
+
+describe("actions=", () => {
+  it("splits into the program and its leading arguments, on both blocks", () => {
+    for (const type of ["timeline", "cards"]) {
+      const board = parseBoard(`${fence}${type} path=work actions="../bin/task work"\n${fence}`);
+      expect(board.issues).toEqual([]);
+      expect(board.segments[0]).toMatchObject({ block: { type, actions: ["../bin/task", "work"] } });
+    }
+    expect(parseBoard(`${fence}cards path=work\n${fence}`).segments[0]).toMatchObject({ block: { actions: undefined } });
+  });
+
+  it("refuses a board whose actions= program does not exist, resolved from the board's directory", async () => {
+    mkdirSync(join(dir, "work"));
+    const board = join(dir, "board.md");
+    const issues = async (actions: string) => (await checkBoard(`${fence}timeline path=work actions="${actions}"\n${fence}`, board)).issues.map((i) => i.message);
+    expect(await issues("nope work")).toEqual([`no such program for actions: ${join(dir, "nope")}`]);
+    writeFileSync(join(dir, "task"), "");
+    expect(await issues("task work")).toEqual([]);
+  });
+});
+
+describe("workArgs", () => {
+  it("builds each verb's arguments, folding line breaks in one-line fields", () => {
+    expect(workArgs({ verb: "cancel", id: "a" })).toEqual({ args: ["cancel", "a"] });
+    expect(workArgs({ verb: "cancel", id: "a", text: " dropped\n  for now " })).toEqual({ args: ["cancel", "a", "dropped for now"] });
+    expect(workArgs({ verb: "move", id: "a", where: "after", other: "b-2" })).toEqual({ args: ["move", "a", "--after", "b-2"] });
+    expect(workArgs({ verb: "title", id: "a", text: "New\ntitle" })).toEqual({ args: ["title", "a", "New title"] });
+    expect(workArgs({ verb: "hold", id: "a", text: "waiting on X" })).toEqual({ args: ["hold", "a", "waiting on X"] });
+    expect(workArgs({ verb: "note", id: "a", text: "one\n\ntwo\n" })).toEqual({ args: ["note", "a", "one\n\ntwo"] });
+    expect(workArgs({ verb: "owner", id: "a", text: "retro" })).toEqual({ args: ["owner", "a", "retro"] });
+    expect(workArgs({ verb: "unhold", id: "a" })).toEqual({ args: ["unhold", "a"] });
+    expect(workArgs({ verb: "requeue", id: "a" })).toEqual({ args: ["requeue", "a"] });
+  });
+
+  it("refuses an unknown verb, an id that is not one, missing text, a bad owner, and a bad move", () => {
+    const errors = [
+      { verb: "add" as never, id: "a" },
+      { verb: "unhold", id: "--top" },
+      { verb: "unhold", id: "../a" },
+      { verb: "unhold", id: "A" },
+      { verb: "title", id: "a", text: " \n " },
+      { verb: "hold", id: "a" },
+      { verb: "note", id: "a", text: "" },
+      { verb: "owner", id: "a", text: "root" },
+      { verb: "move", id: "a" },
+      { verb: "move", id: "a", where: "top" as never },
+      { verb: "move", id: "a", where: "before" },
+      { verb: "move", id: "a", where: "after", other: "-x" },
+    ] as const;
+    for (const r of errors) expect(workArgs(r), JSON.stringify(r)).toHaveProperty("error");
   });
 });
 

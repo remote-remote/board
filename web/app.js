@@ -7,6 +7,7 @@
 import { connect, sendQueued } from "./api.js";
 import { parkFrames, placeFrames, initFrames } from "./blocks/html.js";
 import { blockActions, blockInputs } from "./blocks/index.js";
+import { initWork } from "./blocks/work.js";
 import { drawDiagrams } from "./blocks/mermaid.js";
 import * as board from "./board.js";
 import * as copy from "./copy.js";
@@ -131,6 +132,7 @@ document.addEventListener("keydown", async (e) => {
 });
 
 initFrames(render);
+initWork(root, render);
 copy.initCopy(render);
 initTabs(tabBar, render);
 initTheme(el("theme"), render);

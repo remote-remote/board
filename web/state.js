@@ -1,6 +1,6 @@
 // What the page remembers: the view the server last sent, and what the user has open, picked, or typed. Renderers read
 // it and event handlers change it. Nothing here touches the DOM, so renderers run in Node tests.
-/** @import { BlockSegment, Draft, View, ViewTab } from "./types.d.ts" */
+/** @import { BlockSegment, Draft, View, ViewTab, WorkUi } from "./types.d.ts" */
 
 /** Every key the page keeps in this browser's storage. `index.html` reads `theme` before first paint. */
 export const KEYS = { tab: "board-tab", tabOrder: "board-tab-order", views: "board-views", theme: "board-theme" };
@@ -34,6 +34,8 @@ export const ui = {
   pickedViews: JSON.parse(storage.getItem(KEYS.views) ?? "{}"),
   /** @type {string} */
   theme: "light",
+  /** Each work item's controls, by `<board>/<block line>/<item id>`. @type {Map<string, WorkUi>} */
+  work: new Map(),
   /** The copy button that copied last, while it still says so. @type {{ key: string, ok: boolean } | null} */
   copied: null,
 };

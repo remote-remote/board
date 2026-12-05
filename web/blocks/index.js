@@ -7,7 +7,7 @@ import { evidence } from "./evidence.js";
 import { html } from "./html.js";
 import { mermaid } from "./mermaid.js";
 import { pointer } from "./pointers.js";
-import { cards, timeline } from "./work.js";
+import * as work from "./work.js";
 
 /**
  * One entry per block type. A family's renderer takes any of its types, so the entries are typed loosely here, and
@@ -25,8 +25,8 @@ export const RENDERERS = {
   evidence,
   mermaid,
   html,
-  timeline,
-  cards,
+  timeline: work.timeline,
+  cards: work.cards,
   // Shown on its message's row, by board.js.
   reply: () => "",
   // Drawn as the board's inner tabs, by board.js.
@@ -37,7 +37,7 @@ export const RENDERERS = {
 export const renderBlock = (seg, at) => RENDERERS[seg.block.type](seg, at);
 
 /** @type {Record<string, Action>} */
-export const blockActions = { ...answers.actions };
+export const blockActions = { ...answers.actions, ...work.actions };
 
 /** @type {Record<string, InputHandler>} */
 export const blockInputs = { ...answers.inputs };
