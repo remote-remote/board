@@ -113,15 +113,21 @@ describe("a rendered board", () => {
     expect(html).toContain("No live tab: the session is not running.");
   });
 
-  it("offers changes on queued and active items of a block with actions=, and none on closed or review items", () => {
-    const html = render();
+  it("offers a menu on queued and active items of a block with actions=, and none on closed or review items", () => {
+    render();
     const tl = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")).block;
+    const menus = (/** @type {string} */ html) => [...html.matchAll(/data-action="work-menu" data-key="[^"]*\/(\w+)"/g)].map((m) => m[1]);
+    expect(menus(render())).toEqual(["running", "next", "running"]);
+    expect(render()).not.toContain('role="menu"');
+    const cardsLine = /** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "cards")).block.line;
+    for (const k of [`${tl.line}/next`, `${tl.line}/running`, `${cardsLine}/running`]) ui.work.set(`${id}/${k}`, { menu: true });
+    const html = render();
     const bars = (/** @type {string} */ item) => [...html.matchAll(new RegExp(`data-key="${id}/(\\d+)/${item}" data-action="([\\w-]+)" data-verb="(\\w+)"`, "g"))].map((m) => `${m[1] === String(tl.line) ? "timeline" : "card"} ${m[3]}`);
     expect(bars("next")).toEqual(["timeline title", "timeline note", "timeline unhold", "timeline owner", "timeline cancel"]);
     expect(bars("running")).toEqual(["timeline title", "timeline note", "timeline hold", "timeline owner", "timeline requeue", "timeline cancel", "card title", "card note", "card hold", "card owner", "card requeue", "card cancel"]);
     for (const closed of ["shipped", "dropped", "reviewed"]) expect(bars(closed), closed).toEqual([]);
     const plain = RENDERERS.timeline({ .../** @type {any} */ (tab().segments.find((s) => s.kind === "block" && s.block.type === "timeline")), block: { ...tl, actions: undefined } }, { boardId: id, index: 0, key: "" });
-    expect(plain).not.toContain("wk-btn");
+    expect(plain).not.toContain("wk-dots");
   });
 
   it("lets the user drag only queued rows, and only on a block with actions=", () => {
