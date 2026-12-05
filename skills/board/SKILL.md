@@ -84,7 +84,7 @@ Optional `tail=` and `title=`.
 ```
 ````
 
-Draws a rail of closed work, then what is in review, then what is active, then the queue, read from a directory. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `board ask` refuses a `path` that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
+Draws a list of work read from a directory, grouped by state: what is in review, then what is active, then the queue, and closed work folded at the foot. The page re-reads it whenever the files change, so do not rewrite the board to keep it current. `board ask` refuses a `path` that does not exist. Use it to show where a stream of work stands. A list of a few items belongs in prose.
 
 The directory holds `done/`, `cancelled/`, `review/`, `active/`, and `queued/`, with one `<id>.md` file per item. A queued file is `<NNN>-<id>.md`, and the number sets its place. A file is `# <title>`, then `- key: value` header lines, then a free-form note, which shows when the user opens the row. Board reads these headers and ignores the rest:
 
@@ -105,7 +105,7 @@ Board never writes to the directory. To let the user change items from the page,
 ```
 ````
 
-Shows each active and review item of a timeline directory as a card: its title, its state, its tag, its `usage:` cost when it has one, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline. It takes `actions=` as a timeline does, and offers the same changes on each active card, except moving.
+Shows each active and review item of a timeline directory as a row: its title, its state, its tag, its `usage:` cost when it has one, and the headline of its task's tab (see Headline below). An item with `task: <repo>/<handle>` finds the tab named `<repo> <handle>`, and its title links there while the tab's session runs. The page re-reads the directory whenever it changes. Use it on a board that watches several running tasks, often in its own view next to a timeline. It takes `actions=` as a timeline does, and offers the same changes on each active card, except moving.
 
 ## Display blocks
 
@@ -155,7 +155,7 @@ The frame loads nothing from the network, whether the markup is in the body or t
 ```
 ````
 
-Splits one board into views, which the page shows as inner tabs. A view runs from its marker to the next one. Whatever comes before the first marker stays above the inner tabs on every view. Each `name=` must be unique in the file. A view's tab counts the blocks in it that wait on the user. Use views when one file serves several readings of the same work, such as a timeline and a set of task cards. A board without markers has no inner tabs.
+Splits one board into views, which the page shows as inner tabs. A view runs from its marker to the next one. Whatever comes before the first marker shows on every view. Each `name=` must be unique in the file. A view's tab counts the blocks in it that wait on the user. Use views when one file serves several readings of the same work, such as a timeline and a set of task cards. A board without markers has no inner tabs.
 
 ### `evidence`
 
@@ -184,7 +184,7 @@ replies:
 
 ## Headline
 
-A board can say in one line what its session is doing now. The page shows it under the board's title. Set it with `board headline <file.md> "<text>"`, which writes it into frontmatter at the top of the file and adds the frontmatter if the file has none:
+A board can say in one line what its session is doing now. The page shows it beside the board's title and under the board's name in the list of boards. Set it with `board headline <file.md> "<text>"`, which writes it into frontmatter at the top of the file and adds the frontmatter if the file has none:
 
 ```
 ---

@@ -23,7 +23,7 @@ Board is a local decision board. An agent session writes a markdown file with ty
 | Restart when the code differs | Every `board ask`, every open page | `src/version.ts`, `ensureServer` in `src/cli/server-control.ts`, `connect` in `web/api.js` | `server-version` |
 | Plugin: skill, Stop and UserPromptSubmit hooks, `bin/board` on PATH | Claude Code. Sessions read these straight from the installed checkout. | `.claude-plugin/`, `skills/board/SKILL.md`, `hooks/hooks.json`, `bin/board` | `stop-hook` |
 | Work item directory (`timeline` and `cards` blocks) | The mailroom's `state/work`, which board reads, and changes only by running the program a block's `actions=` names (`bin/task work`) | `src/blocks/work.ts` reads and runs, `web/blocks/work.js` holds the controls | `timeline`, `protocol`, `page` |
-| Look | The user | `web/tokens.css` (the Agent Board design system's tokens), `web/style.css` | none |
+| Look | The user, and every `html` block, whose frame loads the token names | `web/tokens.css` (token names from the Agent Board design system, values retuned since), `web/style.css` | none |
 
 ## Layout
 
@@ -46,8 +46,9 @@ src/version.ts         the hash that says whether a running server has this chec
 web/app.js             the page's entry: the one render, and routing of clicks and typing to each module's handlers
 web/blocks/            one file per block family, named as in src/blocks/: its renderer, its click actions, its inputs
                        answers, pointers, work, mermaid, html, evidence; index.js is the registry
-web/board.js           one board's panel: head, views, sidebar of answered blocks and messages, message box
-web/tabs.js            the tab bar: which tab shows, drag order, removing a board
+web/board.js           one board's panel: its one-line head with the view tabs, its blocks, the thread of messages, message box
+web/tabs.js            the board list at the left: which tab shows, drag order, removing a board
+web/keys.js            the keyboard: the cursor over a board's open answer blocks, and the keys that click its controls
 web/state.js           what the page remembers: the last view, drafts, open rows, picks, and every localStorage key
 web/api.js             every request the page makes
 web/markup.js, theme.js, types.d.ts, index.html, style.css, tokens.css
@@ -63,7 +64,7 @@ test/                  vitest, one file per seam or feature; fixture/ is a board
 - **Something a block reads from disk.** Its definition's `load`. The view builder calls it on every build and `board ask` once, so an error it returns is refused at `ask` and shown on the page. Data for the page goes in `SegmentData` in `src/protocol.ts`.
 - **A new CLI command or flag.** A `Command` in a `src/cli/` module, its line in `COMMANDS` and `HELP` in `src/cli.ts`, a flag in `OPTIONS` in `src/cli/command.ts`, and the skill.
 - **A new request from the page.** The route and its body in `src/protocol.ts`, a handler in the `api` table in `src/server/index.ts`, and a function in `web/api.js`. `test/protocol.test.ts` fails when a route is named but not served, and `test/page.test.js` when the page's route differs.
-- **A new control on the page.** Give the element `data-action="<name>"` and `data-key`, and export the handler in `actions` from the module that draws it (`inputs` for typing in a `data-field`). `web/app.js` routes the event and re-renders. A handler changes `ui` in `web/state.js` or calls `web/api.js`. It never edits the DOM, because the next render replaces it.
+- **A new control on the page.** Give the element `data-action="<name>"` and `data-key`, and export the handler in `actions` from the module that draws it (`inputs` for typing in a `data-field`). `web/app.js` routes the event and re-renders. A handler changes `ui` in `web/state.js` or calls `web/api.js`. It never edits the DOM, because the next render replaces it. To give the control a key, add it to `web/keys.js`, which clicks the control, and to the list of keys in `web/index.html`.
 - **Something the page must remember** across renders or reloads. `web/state.js`: a field on `ui`, or a key in `KEYS` for `localStorage`.
 - **A new field in the view.** `src/protocol.ts`, then `src/view.ts`, then the page. Typecheck follows it into `web/`.
 - **New state.** A file under the state directory, read and written only through `src/store.ts`, added to its header comment and to the layout test in `test/cli.test.ts`. State about a session gets its accessor in `src/sessions.ts`.

@@ -1,4 +1,5 @@
-/* Agent Board design tokens, from the Agent Board design artifact: https://claude.ai/artifact/4Sg1NKBaTAfwaUqihD8bZo
+/* The page's tokens. The names come from the Agent Board design artifact, https://claude.ai/artifact/4Sg1NKBaTAfwaUqihD8bZo,
+   and the values have been retuned since. Every html block's frame loads this file, so a name must not change.
    Themes share every name; add a theme as another [data-theme] block. */
 :root {
   --font-sans: "Inter Variable", Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
