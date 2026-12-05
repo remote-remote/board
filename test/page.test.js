@@ -176,10 +176,14 @@ describe("a rendered board", () => {
     expect(draw(one)).not.toContain("ptr-file");
     const html = draw(two);
     expect(html).toContain('<span class="ptr-add">+2</span> <span class="ptr-del">−2</span></span><span class="muted">2 files</span>');
-    expect(html).toContain('<details class="ptr-file" data-details="d:file:0" open><summary><span class="ptr-name">x</span><span class="ptr-stat"><span class="ptr-add">+2</span> <span class="ptr-del">−1</span></span></summary>');
-    expect(html).toContain('<details class="ptr-file" data-details="d:file:1" open><summary><span class="ptr-name">dir/y</span><span class="ptr-stat"><span class="ptr-add">+0</span> <span class="ptr-del">−1</span></span></summary>');
-    ui.closedDetails.add("d:file:1");
-    expect(draw(two)).toContain('<details class="ptr-file" data-details="d:file:1" ><summary>');
+    expect(html).toContain('<details class="ptr-file" data-details="d:file:x" open><summary><span class="ptr-name">x</span><span class="ptr-stat"><span class="ptr-add">+2</span> <span class="ptr-del">−1</span></span></summary>');
+    expect(html).toContain('<details class="ptr-file" data-details="d:file:dir/y" open><summary><span class="ptr-name">dir/y</span><span class="ptr-stat"><span class="ptr-add">+0</span> <span class="ptr-del">−1</span></span></summary>');
+    ui.closedDetails.add("d:file:dir/y");
+    expect(draw(two)).toContain('<details class="ptr-file" data-details="d:file:dir/y" ><summary>');
+    // A file that appears ahead of it leaves it closed, and opens itself.
+    const three = `diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-a\n+b\n${two}`;
+    expect(draw(three)).toContain('<details class="ptr-file" data-details="d:file:a" open><summary>');
+    expect(draw(three)).toContain('<details class="ptr-file" data-details="d:file:dir/y" ><summary>');
   });
 
   it("marks evidence by its kind's shape and word, with its source", () => {

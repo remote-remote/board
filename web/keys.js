@@ -37,10 +37,13 @@ export function initKeys(root, sheet, render) {
     root.querySelector(`[id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
-  // A click in a block makes it the cursor, so the keys follow the mouse. The click's own render draws it.
+  // A click in a block makes it the cursor, so the keys follow the mouse. The render waits for the click to finish,
+  // since redrawing under it would lose a label's click on its checkbox.
   root.addEventListener("click", (e) => {
     const block = /** @type {HTMLElement} */ (e.target).closest?.("section.block.answer");
-    if (block) ui.cursor = block.id.slice(2);
+    if (!block || block.id === `b-${ui.cursor}`) return;
+    ui.cursor = block.id.slice(2);
+    setTimeout(render);
   }, true);
 
   sheet.addEventListener("click", (e) => {

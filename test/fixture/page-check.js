@@ -169,11 +169,10 @@
   await wait();
 
   // Keys. They come after the copy checks, which must run in the script's first seconds. A click in a block makes it
-  // the cursor, and the next render draws it.
+  // the cursor, and draws it there.
   view("Answers").click();
   await wait();
   $(".question", block("pick")).click();
-  press("k");
   check("a click in a block makes it the cursor, and shows its keys", await until(() => block("pick").classList.contains("is-cursor") && $$("kbd", block("pick")).length > 0 && !$("kbd", block("set"))));
   press("j");
   check("J moves the cursor to the next open block", await until(() => block("set")?.classList.contains("is-cursor") && !block("pick").classList.contains("is-cursor")));

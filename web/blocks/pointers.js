@@ -53,8 +53,8 @@ export function pointerView(key, block, pointer) {
     ? `<pre><span class="row muted">${isDiff ? "(no changes)" : "(empty)"}</span></pre>`
     : files.length > 1
       ? files
-          .map((f, i) => {
-            const fk = `${key}:file:${i}`;
+          .map((f) => {
+            const fk = `${key}:file:${f.name}`;
             return `<details class="ptr-file" data-details="${esc(fk)}" ${isOpen(fk, f.lines.length) ? "open" : ""}><summary><span class="ptr-name">${esc(f.name)}</span>${diffStat(f.lines)}</summary><pre>${diffRows(f.lines)}</pre></details>`;
           })
           .join("")
